@@ -615,7 +615,7 @@ class TestBoxMoveOfTheWorksetsOwnWorkspace:
 
     after = registry_path.read_text()
     assert after == before
-    assert f"alpha: {leaf}" in after
+    assert f'alpha: "{leaf}"' in after
     assert f"alpha: {real}" not in after
 
 

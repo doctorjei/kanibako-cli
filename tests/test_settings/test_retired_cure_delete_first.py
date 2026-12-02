@@ -548,7 +548,7 @@ def test_the_nested_set_arm_prints_one_set_per_entry(tmp_path) -> None:
     "kanibako agent set goose env.BAZ=qux",
     "kanibako agent set goose env.FOO=bar",
   ]
-  assert "        BAZ: qux\n        FOO: bar" in msg, "the by-hand table drops an entry"
+  assert '        BAZ: "qux"\n        FOO: "bar"' in msg, "the by-hand table drops an entry"
 
 
 def test_the_hand_edit_arm_lists_every_entry(tmp_path) -> None:
@@ -558,7 +558,7 @@ def test_the_hand_edit_arm_lists_every_entry(tmp_path) -> None:
     path=agent_settings_path(tmp_path, "claude"),
   )
   assert "kanibako agent set" not in msg, msg
-  assert "        a: /x\n        b: /y" in msg
+  assert '        a: "/x"\n        b: "/y"' in msg
 
 
 def test_the_default_arm_lists_every_entry(tmp_path) -> None:
@@ -566,7 +566,7 @@ def test_the_default_arm_lists_every_entry(tmp_path) -> None:
     {"default": {"env": {"X": "1", "Y": "2"}}},
     path=tmp_path / "agent.yaml",
   )
-  assert "          X: '1'\n          Y: '2'" in msg, "a string printed bare reads back an int"
+  assert '          X: "1"\n          "Y": "2"' in msg, "a string printed bare reads back an int"
 
 
 def test_entries_beside_the_category_are_named_and_never_deleted_first(tmp_path) -> None:

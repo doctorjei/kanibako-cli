@@ -174,7 +174,6 @@ def _run_cure(env: dict[str, str], stderr: str) -> None:
     # the only name a re-import can give the tree.
     ("Default", "Default", True),
     ("DEFAULT", "sa-root", True),
-    ("__Default__", "__Default__", False),
     ("default", "sa-root", False),
   ],
 )
@@ -260,8 +259,11 @@ def test_an_alias_key_whose_root_is_gone_is_dropped_with_a_note(env: dict[str, s
 
 
 def test_an_alias_key_on_the_primary_store_is_dropped_never_moved(env: dict[str, str]) -> None:
-  """A hand-edited ``Default: <primary>`` is dropped; no ``mv`` of the primary store."""
-  from kanibako.project.names import register_name
+  """A hand-edited ``__DEFAULT__: <primary>`` is dropped; no ``mv`` of the primary store.
+
+  ⚑ Written BY HAND: the facade (``dump_doc`` → YamlPlus) refuses ``__x__`` keys at write,
+  so the alias key cannot be planted through it any more.
+  """
   from kanibako.settings.config import load_config, user_config_file
   from kanibako.settings.paths import load_std_paths
 
@@ -270,7 +272,7 @@ def test_an_alias_key_on_the_primary_store_is_dropped_never_moved(env: dict[str,
   made = _cli(env, "box", "create", cwd=project)
   assert made.returncode == 0, made.stderr
   primary = load_std_paths(load_config(user_config_file())).primary_workset
-  register_name(_registry(), "__DEFAULT__", str(primary), section="worksets")
+  _write_worksets([("__DEFAULT__", primary)])
   before = _tree(primary)
   assert before
 
@@ -281,6 +283,49 @@ def test_an_alias_key_on_the_primary_store_is_dropped_never_moved(env: dict[str,
   assert "kb-primary-proj" in info.stdout
   assert _worksets() == {}
   assert _tree(primary) == before
+
+
+@pytest.mark.parametrize("legacy", ["__Default__", "__DEFAULT__"])
+def test_historical_dunder_registry_is_refused_before_cure(
+  env: dict[str, str], legacy: str
+) -> None:
+  """A hand-edited registry that still holds a dunder workset key refuses both ways.
+
+  YamlPlus reserves ``__x__`` keys at WRITE, so the facade can no longer plant the key;
+  the load path still hard-refuses the reserved name, and neither touches the file.
+  """
+  yamlplus = pytest.importorskip("yamlplus")
+
+  from kanibako.errors import ReservedWorksetNameError
+  from kanibako.launch.box_resolve import refuse_path_space_identity
+  from kanibako.settings.config import load_config, user_config_file
+  from kanibako.settings.config_io import dump_doc
+  from kanibako.settings.paths import load_std_paths
+
+  home = Path(env["HOME"])
+  root = home / "ws" / legacy
+  root.mkdir(parents=True)
+  std = load_std_paths(load_config(user_config_file()))
+  registry = std.registry
+  registry.parent.mkdir(parents=True, exist_ok=True)
+  registry.write_text(f"worksets:\n  {legacy}: {str(root)!r}\n")
+  before = registry.read_bytes()
+
+  # The WRITE path refuses the dunder key outright.
+  with pytest.raises(
+    yamlplus.ValidationError,
+    match="keys beginning and ending with '__' are reserved",
+  ):
+    dump_doc(registry, {"worksets": {legacy: str(root)}})
+  assert registry.read_bytes() == before
+
+  # The LOAD path still hard-refuses the reserved name.
+  with pytest.raises(
+    ReservedWorksetNameError,
+    match=f"Working set '{legacy}' is registered under a reserved name",
+  ):
+    refuse_path_space_identity(root, std)
+  assert registry.read_bytes() == before
 
 
 def _write_worksets(entries: list[tuple[str, Path]]) -> None:
