@@ -389,5 +389,3 @@ def test_the_system_tier_cure_really_refuses_while_the_entry_is_there(tree) -> N
     "the system `set` no longer refuses a retired entry in its own file — "
     "the clause promising a refusal is now false"
   )
-
-
