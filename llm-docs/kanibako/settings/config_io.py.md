@@ -3,9 +3,9 @@
 `config_io` is where a settings-cascade document becomes a `dict` and where a `dict` becomes a file
 on disk. Every level of the cascade — the bootstrap `kanibako.cfg`, each scope's own
 settings file, the agent files, plus the consolidated name registry and the helper spawn budget
-(`spawn.yaml`) — is read by `load_doc` and written by `dump_doc`. Serialization is PyYAML
-throughout; there is no hand-rolled serializer. (`pyproject.toml` is Python packaging and is NOT
-handled here.)
+(`spawn.yaml`) — is read by `load_doc` and written by `dump_doc`. Reads use PyYAML's loaders;
+writes use the `ymlplus` YamlPlus emitter. There is no hand-rolled serializer. (`pyproject.toml`
+is Python packaging and is NOT handled here.)
 
 Beside them live the read-modify-write **document mutators** — read/write/remove at a
 `(sections, leaf)` path, plus the scalar rendering `get` displays. They know nothing about the

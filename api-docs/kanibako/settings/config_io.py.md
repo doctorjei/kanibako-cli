@@ -39,6 +39,8 @@ def _read_none_as_null(cls: type) -> None
 def _unquoted_brace_hint(mark: yaml.Mark | None) -> str
 def _guard_document(data: object) -> None
 def _unnamed_key(data: dict) -> tuple[str, object] | None
+def _plain_containers(value: Any, memo: dict[int, Any] | None=None) -> Any
+def _owned_output_data(data: Any) -> Any
 def _dump_text(data: dict) -> str
 def _resolved_section(table: dict, section: str) -> str
 ```
