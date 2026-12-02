@@ -14,8 +14,7 @@
 #     install field supplies the host source — a declarative NAME, not a probed
 #     value), box-side destinations, the mode/operations grammar, settings flags,
 #     cred-file specs, host_prep/init_dirs, the AGENT-scope `env:` keys, the agent-share
-#     box_dests.  In-box destinations are `{$GUEST_HOME}` EXPRESSIONS expanded by the
-#     loader from the single GUEST_HOME constant, or `~/` paths, which
+#     box_dests.  In-box destinations are `~`/absolute guest paths (B12);
 #     `normalize_bind_dest` canonicalizes to the guest home (no `/home/agent` literal here).
 #   * CODE-RESOLVED — the CRITICAL host binary/launcher/install paths stay in
 #     `target.py` `detect()` (the `_LAUNCHER`/`_INSTALL_DIR` contract constants):
@@ -32,14 +31,14 @@
   "bindings":
     - "key": "share"
       "origin": "install_dir"
-      "box_dest": "{$GUEST_HOME}/.local/share/claude"
+      "box_dest": "~/.local/share/claude"
       "owner": "shared"
       "kind": "dir"
       "scope": "agent_critical"
       "ro": True
     - "key": "launcher"
       "origin": "launcher"
-      "box_dest": "{$GUEST_HOME}/.local/bin/claude"
+      "box_dest": "~/.local/bin/claude"
       "owner": "shared"
       "kind": "file"
       "scope": "agent_critical"
@@ -62,7 +61,7 @@
     - "key": "managed_pointer"
       "origin": "literal"
       "literal_src_pkg": "data/KICKOFF.md"
-      "box_dest": "{$GUEST_HOME}/.config/kanibako/kickoff.md"
+      "box_dest": "~/.config/kanibako/kickoff.md"
       "owner": "shared"
       "kind": "file"
       "scope": "agent"
@@ -175,7 +174,7 @@
 # are ordinary settings keys, not a private channel: a user overrides one by writing
 # the SAME key in a nearer file, and naming the same VAR at a second scope (say
 # `box.env.DISABLE_AUTOUPDATER`) REFUSES the launch naming both keys.  Values are
-# STRINGS (quote them); `{$GUEST_HOME}` is expanded by the loader.
+# STRINGS (quote them); `~` is the box home; env VALUES are absolute guest paths (B12).
 "env":
   # Disable the in-box self-updater: a mid-session update would repoint the writable
   # ~/.local/bin/claude to a version the read-only host bind cannot have.
@@ -183,7 +182,7 @@
   "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
   # The native instruction slot the box-start flattener writes the flattened
   # per-agent FINAL file to (claude's user-memory slot, loaded every session).
-  "KANIBAKO_DIRECTIVE_FINAL": "{$GUEST_HOME}/.claude/CLAUDE.md"
+  "KANIBAKO_DIRECTIVE_FINAL": "/home/agent/.claude/CLAUDE.md"
 # AGENT-scope common dirs (plugins + cache), stored under the per-agent store dir
 # {meta.agent.claude.path} = {config.agents}/claude — spec §2a's agent DECLARATION
 # ROOT.  ROOTED AT DECLARATION: the bare `host_src` leaf written here is turned by
@@ -191,7 +190,7 @@
 # so the STORED value needs no later prepend (§2a) and the dirs live at
 # `agents/claude/common/{plugins,cache}`.  An already-self-resolving host_src
 # (absolute / ~ / {$VAR} / {key}) is stored verbatim instead (§2a).
-# box_dest is a {$GUEST_HOME} expression (kanibako owns the HOST layout only — the
+# box_dest is a `~` expression (kanibako owns the HOST layout only — the
 # guest dest is always spelled out) and it is the ENTRY'S IDENTITY: the loader
 # emits ONE discriminated TERMINAL key `agent.claude.common` whose value is the
 # whole map `{box_dest: (host_src,)}`.
@@ -203,10 +202,10 @@
 # store dir to share), `box_dest` is where it lands in the box.
 "common":
   - "host_src": "plugins"
-    "box_dest": "{$GUEST_HOME}/.claude/plugins"
+    "box_dest": "~/.claude/plugins"
     "owner": "agent"
   - "host_src": "cache"
-    "box_dest": "{$GUEST_HOME}/.claude/cache"
+    "box_dest": "~/.claude/cache"
     "owner": "agent"
 # AGENT-scope reference-sourced category binds (spec §2d): the tweakcc
 # patched-binary cache (the spec's `agent.claude.caches[~/.kanibako/cache/tweakcc]`

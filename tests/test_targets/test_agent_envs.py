@@ -27,6 +27,8 @@ exists above the channel.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import logging
 
 import pytest
@@ -69,7 +71,7 @@ def target_for(harness: str):
 
 
 def make_ctx(node: str) -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name=node,
     workset_name=None,
     host_home="/home/u",

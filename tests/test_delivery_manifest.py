@@ -68,6 +68,8 @@ THE TWO DELIVERY LAYERS
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -353,7 +355,7 @@ _CHAPTER_MARKER = PLUGIN_CHAPTER_MARKER_REL
 
 
 def _ctx() -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name="claude",
     workset_name=None,
     host_home="/home/host",

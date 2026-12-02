@@ -3185,18 +3185,17 @@ class TestEarlySystemTierIsData:
     until S2b rather than turning green here.
     """
     from kanibako.settings.paths import _path_tier_set_values
-    from kanibako.utils.xdg import host_xdg_map
 
     cfg, _s, data_home = self._paths()
-    kw = dict(data_home=data_home, home=Path.home(), xdg_vars=host_xdg_map(data_home))
-    baseline, baseline_refusal = _path_tier_set_values(
+    kw = dict(data_home=data_home, home=Path.home())
+    baseline, baseline_refusal, _allow = _path_tier_set_values(
       cfg,
       **kw,
       tolerate_bad_settings=True,
     )
 
     self._settings("- a\n- b\n")
-    values, refusal = _path_tier_set_values(cfg, **kw, tolerate_bad_settings=True)
+    values, refusal, _allow = _path_tier_set_values(cfg, **kw, tolerate_bad_settings=True)
 
     assert refusal is None
     assert baseline_refusal is None
@@ -3287,7 +3286,6 @@ class TestEarlySystemTierIsData:
     is S2a's change (decision 5), not this step's.
     """
     from kanibako.settings.paths import _path_tier_set_values
-    from kanibako.utils.xdg import host_xdg_map
 
     sp = self._settings(
       convert_legacy_doc_text("workset:\n  boxes: /srv/kb\nsystem:\n  canon: /srv/canon\n")
@@ -3295,11 +3293,10 @@ class TestEarlySystemTierIsData:
     cfg, _s, data_home = self._paths()
     counts = self._count_reads(monkeypatch, sp)
 
-    _values, _refusal = _path_tier_set_values(
+    _values, _refusal, _allow = _path_tier_set_values(
       cfg,
       data_home=data_home,
       home=Path.home(),
-      xdg_vars=host_xdg_map(data_home),
     )
     assert counts["n"] == 1, (
       f"the system settings file was read {counts['n']} times by the tier build; it "

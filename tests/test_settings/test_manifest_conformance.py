@@ -62,6 +62,8 @@ with — are 4).
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import importlib
 import importlib.resources
 import re
@@ -218,8 +220,8 @@ class TestManifestLoader:
       "not_keys",
     ):
       assert section in doc, f"manifest section {section!r} is missing"
-    assert len(doc["keys"]) == 119, (
-      f"the manifest declares {len(doc['keys'])} key rows, not the 119 this "
+    assert len(doc["keys"]) == 120, (
+      f"the manifest declares {len(doc['keys'])} key rows, not the 120 this "
       f"file's counts were measured against — re-measure, do not adjust blindly"
     )
 
@@ -867,6 +869,7 @@ NO_ORACLE_EMPTY: frozenset[str] = frozenset(
     "box.bindings.rw",
     "box.masks",
     "agent.default.transform_settings",
+    "system.env_allow",
   }
 )
 
@@ -895,7 +898,7 @@ class TestNoOracleExemptions:
 
   @pytest.mark.parametrize("key", sorted(NO_ORACLE_EMPTY))
   def test_an_empty_default_really_is_an_empty_container(self, key):
-    assert _default(key) == {}
+    assert _default(key) in ({}, [])
 
   def test_the_placeholder_default_really_is_prose(self):
     assert _default("box.images_store") == "<runtime-probed podman graphroot>"
@@ -1045,11 +1048,10 @@ class TestValueAuthActiveFormulas:
   def test_the_producer_materializes_all_three_as_bools(self):
     """Anti-vacuity: a producer that stopped emitting a row must red HERE."""
     from kanibako.settings.settings_launch import build_launch_snapshot
-    from kanibako.settings.settings_resolve import ResolveCtx
 
     snap = build_launch_snapshot(
       agent_name="claude",
-      ctx=ResolveCtx(
+      ctx=make_resolve_ctx(
         agent_name="claude",
         workset_name=None,
         host_home="/home/host",
@@ -1840,7 +1842,7 @@ class TestDefaultsCoverage:
     assert not stale, (
       f"this file classifies rows the manifest no longer declares a default for: {sorted(stale)}"
     )
-    assert len(declared) == 74, (
+    assert len(declared) == 75, (
       f"the manifest gives {len(declared)} rows a default, not the 74 measured — "
       f"re-classify, do not adjust the count"
     )
@@ -1916,7 +1918,7 @@ class TestDefaultsCoverage:
     """
     assert len(PINNED_DEFAULT_KEYS) == 0
     assert len(CARRIED_DEFAULT_KEYS) == 67
-    assert len(EXEMPT_DEFAULT_KEYS) == 7
+    assert len(EXEMPT_DEFAULT_KEYS) == 8
     assert not (PINNED_DEFAULT_KEYS & EXEMPT_DEFAULT_KEYS)
     assert not (PINNED_DEFAULT_KEYS & CARRIED_DEFAULT_KEYS), (
       f"pinned here AND compared by a kinemata view: "
@@ -2003,8 +2005,8 @@ class TestDefaultsCoverage:
     )
 
   def test_the_default_value_neither_cells_partition_the_registry(self):
-    """74 + 35 + 10 == 119, disjoint — no row carries both cells, none carries
-    neither unnoticed.  The 119 is the loader's own count, re-stated here as the
+    """75 + 35 + 10 == 120, disjoint — no row carries both cells, none carries
+    neither unnoticed.  The 120 is the loader's own count, re-stated here as the
     arithmetic the three coverage cases must sum to."""
     keys = _keys()
     defaulted = {str(k) for k, v in keys.items() if isinstance(v, dict) and "default" in v}
@@ -2016,7 +2018,7 @@ class TestDefaultsCoverage:
     }
     assert not (defaulted & valued), f"rows carrying BOTH cells: {sorted(defaulted & valued)}"
     assert defaulted | valued | neither == {str(k) for k in keys}
-    assert (len(defaulted), len(valued), len(neither)) == (74, 35, 10)
+    assert (len(defaulted), len(valued), len(neither)) == (75, 35, 10)
 
 
 # --------------------------------------------------------------------------- #

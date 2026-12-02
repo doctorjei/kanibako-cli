@@ -33,6 +33,8 @@ key to name in a report nobody could act on.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import copy
 
 import pytest
@@ -51,7 +53,6 @@ from kanibako.settings.settings_launch import (
   reset_none_warnings,
   snapshot_category_entries,
 )
-from kanibako.settings.settings_resolve import ResolveCtx
 
 #: The guest destination of the ``channels_common`` row -- the one this file nulls.
 COMMON_DEST = "/home/agent/channels/common"
@@ -89,7 +90,7 @@ def _launch(std, proj) -> list:
   folds it: the rows that keep their ``meta_ref`` resolve THEIR source through it, so
   without it a faithful control would look like a defect.
   """
-  ctx = ResolveCtx(
+  ctx = make_resolve_ctx(
     agent_name="claude",
     workset_name=None,
     host_home="/home/host",

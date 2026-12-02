@@ -20,6 +20,8 @@ the dest-keyed shape, never the name-keyed one.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 from pathlib import Path
 
 import pytest
@@ -49,7 +51,7 @@ def make_ctx(
   xdg: dict[str, str] | None = None,
   config: dict[str, str] | None = None,
 ) -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name=agent_name,
     workset_name=workset_name,
     host_home=host_home,

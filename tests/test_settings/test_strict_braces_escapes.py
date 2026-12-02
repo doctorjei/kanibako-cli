@@ -8,6 +8,8 @@ The expander and the set-time scan read ONE tokenizer, so both refuse the same v
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import pytest
 
 from kanibako.settings.agent_config import is_self_resolving, is_unambiguous_path_value
@@ -20,7 +22,7 @@ _KEYS = {"a.b": "x_x"}
 
 
 def _ctx() -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name="claude",
     workset_name="ws",
     host_home="/h",

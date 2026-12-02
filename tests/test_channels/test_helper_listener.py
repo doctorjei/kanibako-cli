@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import json
 import os
 import logging
@@ -1741,7 +1743,6 @@ class TestHelperDefaultCategories:
       build_launch_snapshot,
       snapshot_category_entries,
     )
-    from kanibako.settings.settings_resolve import ResolveCtx
 
     sock, log = self._sources(tmp_path)
     cats = core_defaults.helper_default_categories(
@@ -1760,7 +1761,7 @@ class TestHelperDefaultCategories:
     # own {key}-ref resolves back to the same path the ``.exists()`` gate probed.
     # The anchor chain itself is covered by ``test_categories_live`` and the
     # three-mode before/after probe.
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name="claude",
       workset_name="ws",
       host_home="/home/u",

@@ -59,18 +59,28 @@ def load_registry(registry: Path) -> dict[str, dict]:
   """Load the ``registry.yaml`` at *registry*; absent file → empty sections.
 
   Every canonical section key is always present, so callers can index the result
-  without a ``.get`` default.
+  without a ``.get`` default.  Name→path values are EXPANDED on read (B13): files store
+  the raw ``{$NAME}`` spelling, so a stored ``{$HOME}/…`` resolves host-side here.
   """
   from kanibako.utils.files import is_file_unless_gone  # lazy, as below
 
   data = load_doc(registry) if is_file_unless_gone(registry) else {}
   return {
-    "worksets": {k: str(v) for k, v in dict(data.get("worksets", {})).items()},
-    "standalone": dict(data.get("standalone", {})),
+    "worksets": {k: _expand_path(v) for k, v in dict(data.get("worksets", {})).items()},
+    "standalone": {k: _expand_path(v) for k, v in dict(data.get("standalone", {})).items()},
     "deregistered": {k: dict(v) for k, v in dict(data.get("deregistered", {})).items()},
     "rigs": dict(data.get("rigs", {})),
     "image_shells": dict(data.get("image_shells", {})),
   }
+
+
+def _expand_path(value: object) -> str:
+  """A stored registry PATH value, host-side-expanded (B13); non-strings pass through."""
+  if not isinstance(value, str):
+    return str(value)
+  from kanibako.settings.settings_resolve import expand_registry_path
+
+  return expand_registry_path(value)
 
 
 def write_registry_doc(
@@ -197,7 +207,8 @@ def register_standalone(registry: Path, box_name: str, root: Path) -> None:
   with rmw_lock(registry):
     entries = load_standalone(registry)
     _drop_case_twin(entries, box_name)
-    entries[box_name] = literal_path(root)
+    # ND7: stored AS GIVEN — the raw ``{$HOME}/…`` form survives; reads expand (B13).
+    entries[box_name] = str(root)
     save_section(registry, "standalone", entries)
     # ⚑ A ``deregistered:`` row for this directory is stale once it is active
     # again, and a purge by that row would delete the live box's metadata.

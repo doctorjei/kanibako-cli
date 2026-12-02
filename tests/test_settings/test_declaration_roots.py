@@ -22,6 +22,8 @@ with the other three dead.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 from pathlib import Path
 
 import pytest
@@ -43,7 +45,7 @@ BOX = "/ws/boxes/b"
 
 
 def _ctx(agent: str = AGENT) -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name=agent,
     workset_name="myws",
     host_home="/home/u",

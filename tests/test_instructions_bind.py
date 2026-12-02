@@ -35,6 +35,8 @@ hook is a LATER increment and is NOT exercised here.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import importlib.resources
 import importlib.util
 import json
@@ -570,13 +572,12 @@ class TestKickoffLaunchWiring:
       snapshot_category_entries,
     )
     from kanibako.settings.settings_resolve import SettingsError
-    from kanibako.settings.settings_resolve import ResolveCtx
 
     desc = resolve_target("claude").descriptor
     assert desc is not None
     p = Path("/nonexistent")
     install = AgentInstall(name="claude", binary=p, install_dir=p, launcher=p)
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name="claude",
       workset_name=None,
       host_home="/home/host",

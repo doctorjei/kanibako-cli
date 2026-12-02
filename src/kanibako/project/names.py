@@ -107,8 +107,9 @@ def register_name(
         f"Name '{name}' is already registered (worksets: {names['worksets'][held]})"
       )
     # 🛑 STORED AS TYPED — fold to compare, NEVER to store.  The key written here is the
-    # caller's spelling, unfolded, and it stays that way.
-    names[section][name] = literal_path(path)
+    # caller's spelling, unfolded, and it stays that way.  ND7: the PATH is stored AS GIVEN
+    # (the raw ``{$HOME}/…`` form survives); reads expand (B13).
+    names[section][name] = str(path)
     _save(registry, names)
 
 

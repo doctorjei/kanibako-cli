@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 pytest_plugins = [
   "tests.conftest_integration",
   "tests._timing",
@@ -849,10 +851,9 @@ def start_mocks():
           meta_agent_grammar_floor,
           snapshot_category_entries,
         )
-        from kanibako.settings.settings_resolve import ResolveCtx
         from kanibako.targets.base import descriptor_floor
 
-        ctx = ResolveCtx(
+        ctx = make_resolve_ctx(
           agent_name="claude",
           workset_name=None,
           host_home="/home/host",

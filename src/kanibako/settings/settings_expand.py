@@ -16,20 +16,11 @@ ERROR that NAMES the key: a ref that names no declared key, a cycle, a depth-cap
 breach, an unknown ``{$VAR}``, a ``{pref.*}`` ref, or a binding destination that would
 resolve to no path.
 
-⚑ ABSENCE HAS A SECOND SOURCE, and it is not a failure: a PASSTHROUGH variable
-(``{$COLORTERM}``) whose host signal is unset answers absence too, and a whole-value
-one DROPS its key by the same whole-value rule. Nothing is delivered empty on that path.
-🛑 THE DROP IS NOT CONFINED TO ``env``, and the reach is worth stating plainly: a
-whole-value passthrough written as a BINDING's host source drops that binding, with
-no message — exactly as an absent whole-value referent in the same position
-always has. One rule, two spellings. A passthrough is a terminal CLAIM about the
-host's display, never a path, so naming one as a source is a mis-write the expansion
-cannot tell from a deliberate whole-value drop.
-
-⚑ ``box_dest`` keeps its ``{$XDG_*}``/``~`` RAW (S17): ENVIRONMENT differs host vs box,
-so those tokens are DEFERRED to mount time. ``{key}``-refs (CONFIG) expand BOTH sides.
-An expanded ``Bind.box`` may therefore still carry a token — a known, bounded
-residue, NOT lazy config re-resolution.
+⚑ ``box_dest`` keeps its ``{$NAME}``/``~`` RAW (S17): a ``~`` is the box's own home, so it
+is DEFERRED to mount time; a ``{$NAME}`` resolves HOST-side at that same seam (spec §2g
+"host-side everywhere"). ``{key}``-refs (CONFIG) expand BOTH sides. An expanded
+``Bind.box`` may therefore still carry a ``~`` token — a known, bounded residue, NOT
+lazy config re-resolution.
 
 It WRAPS :func:`kanibako.settings.settings_resolve.expand_expr` (the single-expr
 scanner) and does not modify it; it adds transitive snapshot lookup, whole-value
@@ -57,10 +48,10 @@ from kanibako.settings.settings_resolve import (
   SettingsError,
   expand_expr,
   guard_ref,
-  is_verbatim_text,
+  is_endpoint_text,
   literal_expr,
   match_braced,
-  resolve_var,
+  resolve_env_var,
 )
 
 
@@ -178,10 +169,8 @@ def _is_whole_value_var(value: str) -> str | None:
   The ``$`` twin of :func:`_is_whole_value_ref`, and it exists for the SAME reason:
   the two paths differ in what they can SAY. An embedded token is string
   substitution and can only ever produce a string, while a whole-value expression
-  inherits a THREE-state — and one variable needs the third. ``{$COLORTERM}`` is a
-  PASSTHROUGH of a host signal with no substitute value (spec, ``box.env.COLORTERM``),
-  so "the host set none" must reach the walk as absence and DROP the key, never as
-  an empty string a reader would take for a capability claim.
+  is answered by :meth:`_resolve_whole_value_var` — a refusal for an unset name (B11),
+  a value for a set one.
 
   Only ``{$X}`` qualifies; ``"$X"`` / ``"a{$X}"`` / ``"{$X}/y"`` → ``None`` (embedded).
 
@@ -249,9 +238,9 @@ def expand(
 ) -> KeyStore | tuple[KeyStore, dict[str, str]]:
   """Expand *snapshot*'s tokens to terminals, returning a FRESH KeyStore (S19).
 
-  *snapshot* is the raw merged store (refs/vars/``~`` intact). *ctx*
-  carries the host-side expansion namespace (``host_home``, ``xdg``,
-  ``agent_name``, ``workset_name``) consumed for host-side ``{$VAR}`` / ``~``.
+  *snapshot* is the raw merged store (refs/vars/``~`` intact). *ctx* carries the
+  host-side expansion namespace — the environment snapshot (for ``{$NAME}``) and the
+  host home (for ``~``) and the ``config.*`` foundation (for ``{config.*}`` refs).
   Every value is resolved TRANSITIVELY to its terminal (spec §0
   "References"), so a multi-hop chain collapses to its terminal regardless of
   dict order. The per-leaf rules for each value shape are enumerated in the
@@ -552,8 +541,9 @@ class _Expander:
         self.null_sources[path] = tuple(null_refs)
       return entry
     if isinstance(value, str):
-      if is_verbatim_text(path):
-        return value
+      if is_endpoint_text(path):
+        # B14: the endpoint processes NORMALLY, but ``@`` is never a ref (URL userinfo).
+        return self._expand_str(value, space="host", chain=chain, at_literal=True)
       return self._expand_str(value, space="host", chain=chain)
     # No token to expand. (A present-None leaf is a terminal, not _ABSENT.)
     return value
@@ -666,6 +656,7 @@ class _Expander:
     space: str,
     chain: tuple[str, ...],
     null_refs: list[str] | None = None,
+    at_literal: bool = False,
   ) -> StoreValue | _Absent:
     """Expand a single string leaf in *space* (``"host"`` or ``"defer"``).
 
@@ -702,6 +693,7 @@ class _Expander:
       space=space,
       chain=chain,
       none_refs=none_refs,
+      at_literal=at_literal,
     )
     if not none_refs:
       return expanded
@@ -710,21 +702,15 @@ class _Expander:
     return None
 
   def _resolve_whole_value_var(self, name: str) -> StoreValue | _Absent:
-    """A whole-value ``{$VAR}`` host-side: the value, or :data:`_ABSENT` (spec §0).
+    """A whole-value ``{$VAR}`` host-side: the value, or a REFUSAL (spec §0/B11).
 
     ⚑ HOST SPACE ONLY, and the guard is at the call site: under ``space="defer"``
-    a ``{$VAR}`` is emitted VERBATIM for the BOX resolver (S17), so answering it
+    a ``{$VAR}`` is emitted VERBATIM for the BOX-side ``~`` resolver, so answering it
     here would resolve a box-side token against the HOST's environment.
-    ⚑ Every REFUSING name still raises from ``resolve_var`` exactly as it does
-    through the embedded path — an unset ``{$AGENT}``, an unknown ``{$XDG_*}``, an
-    unknown name. :data:`~kanibako.settings.settings_resolve.UNSET` is the
-    passthrough class alone, and it means the key is DROPPED rather than
-    delivered empty.
+    ⚑ An unset or not-exposed name is REFUSED by name (B11) — the old passthrough
+    (``{$COLORTERM}`` → ``_ABSENT``) is dropped (ND6).
     """
-    value = resolve_var(name, self._ctx)
-    if not isinstance(value, str):
-      return _ABSENT
-    return value
+    return resolve_env_var(name, self._ctx.env)
 
   # ------------------------------------------------------------------ #
   # Reference resolution — the transitive fixpoint + cycle guard       #
@@ -821,8 +807,8 @@ class _Expander:
       elif isinstance(raw, BindEntry):
         # The entry alone: its destination is the KEY, unreachable by value ref.
         resolved = self._expand_bind_entry(raw, chain=chain)
-      elif isinstance(raw, str) and is_verbatim_text(dotted.split(".")):
-        resolved = raw
+      elif isinstance(raw, str) and is_endpoint_text(dotted.split(".")):
+        resolved = self._expand_str(raw, space="host", chain=chain, at_literal=True)
       elif isinstance(raw, str):
         resolved = self._expand_str(raw, space="host", chain=chain)
       else:
@@ -950,6 +936,7 @@ class _Expander:
     space: str,
     chain: tuple[str, ...],
     none_refs: list[str],
+    at_literal: bool = False,
   ) -> str:
     """Substitute embedded tokens in *value* via ``expand_expr`` (spec §0).
 
@@ -973,6 +960,7 @@ class _Expander:
       lookup=lookup,
       chain=chain,
       defer_env=defer,
+      at_literal=at_literal,
     )
 
   def _lookup_str(

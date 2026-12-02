@@ -22,6 +22,8 @@ action, so nothing here asserts an emission, a copy or a mount.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import copy
 
 import pytest
@@ -1314,7 +1316,7 @@ class TestTheLiveRoute:
   """The real chain: floor → snapshot → entries → producer → collapse."""
 
   def ctx(self) -> ResolveCtx:
-    return ResolveCtx(
+    return make_resolve_ctx(
       agent_name="claude",
       workset_name="myws",
       host_home="/home/u",
@@ -1397,7 +1399,7 @@ class TestDeclarationProvenance:
   """
 
   def ctx(self) -> ResolveCtx:
-    return ResolveCtx(
+    return make_resolve_ctx(
       agent_name="claude",
       workset_name="myws",
       host_home="/home/u",
@@ -1518,7 +1520,7 @@ def live_refusal_both(floor: dict) -> tuple[str, str]:
   ``commands.start._install_assembly_collapse`` runs. ⚑⚑ ONE COPY, shared by the two
   classes below — a second fixture is a second opinion about what a launch does.
   """
-  ctx = ResolveCtx(
+  ctx = make_resolve_ctx(
     agent_name="claude",
     workset_name="myws",
     host_home="/home/u",
@@ -1800,7 +1802,7 @@ class TestThePerRunOverride:
   """
 
   def ctx(self) -> ResolveCtx:
-    return ResolveCtx(
+    return make_resolve_ctx(
       agent_name="claude",
       workset_name="myws",
       host_home="/home/u",
@@ -1935,7 +1937,7 @@ class TestATwinRefusalSaysWhoSetAKeyNobodyWrote:
   """
 
   def ctx(self) -> ResolveCtx:
-    return ResolveCtx(
+    return make_resolve_ctx(
       agent_name="claude",
       workset_name="myws",
       host_home="/home/u",

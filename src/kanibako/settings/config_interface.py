@@ -370,26 +370,21 @@ def _yaml_skeleton(target: str) -> list[str]:
   return lines
 
 
-def _host_xdg_map(data_home: "Path | None" = None) -> dict[str, str]:
-  """Module-PRIVATE deferred-import delegate to :func:`kanibako.utils.xdg.host_xdg_map`."""
-  from kanibako.utils.xdg import host_xdg_map
-
-  return host_xdg_map(data_home)
-
-
 def _set_time_ctx(config: "dict[str, str] | None" = None) -> "Any":
   """The :class:`~kanibako.settings.settings_resolve.ResolveCtx` for the set-time E3 probe.
 
   *config* holds resolved paths and enters as
   :func:`~kanibako.settings.settings_resolve.literal_map`, as the launch ctx's does.
   """
-  from kanibako.settings.settings_resolve import ResolveCtx, literal_map
+  from yapyon.environment import Environment  # type: ignore[import-untyped]
 
+  from kanibako.settings.settings_resolve import ResolveCtx, literal_map
+  from kanibako.utils.xdg import build_resolution_env
+
+  env, allow = build_resolution_env()
   return ResolveCtx(
-    agent_name=None,
-    workset_name=None,
+    env=Environment(env, allow),
     host_home=str(Path.home()),
-    xdg=_host_xdg_map(),
     config=literal_map(config or {}),
   )
 
@@ -620,7 +615,7 @@ def _set_time_anchor(
     return None
   kind, ref = braced[0], braced[1]
   if kind == "var":
-    return _host_xdg_map().get(ref)
+    return _set_time_ctx().env.get(ref)
   if ref in scope_anchors:
     return str(scope_anchors[ref])
   if ref.startswith("meta.agent.") and ref.endswith(".path"):

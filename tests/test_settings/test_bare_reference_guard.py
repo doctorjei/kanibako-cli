@@ -9,6 +9,8 @@ feeds the expander (``literal_expr``) resolves as written. Braced-refs step 5, B
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import os
 import subprocess
 import sys
@@ -36,7 +38,7 @@ REPO_SRC = Path(__file__).resolve().parents[2] / "src"
 
 
 def _ctx() -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name="claude",
     workset_name="ws",
     host_home="/h",
@@ -152,8 +154,13 @@ _GUARDED = [
   ("a$AGENT/b", "$AGENT", "{$AGENT}"),
   ("$XDG_DATA_HOME/x", "$XDG_DATA_HOME", "{$XDG_DATA_HOME}"),
   ("${TERM}", "${TERM}", "{$TERM}"),
-  ("x${COLORTERM}y", "${COLORTERM}", "{$COLORTERM}"),
 ]
+
+
+def test_colorterm_is_not_a_guarded_var() -> None:
+  # B2/ND6: ``$COLORTERM`` left the documented set, so a bare one is ordinary text.
+  assert _host("x$COLORTERMy") == "x$COLORTERMy"
+  assert _host("$COLORTERM") == "$COLORTERM"
 
 
 @pytest.mark.parametrize("defer", [False, True])

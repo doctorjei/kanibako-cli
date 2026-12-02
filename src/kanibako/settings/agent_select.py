@@ -103,8 +103,8 @@ def launch_resolve_ctx(std, proj, agent_name: "str | None"):
 
   The ONE ctx builder for every snapshot resolve —
   ``settings_launch.resolve_inputs`` calls this too, so the selection pre-pass and
-  the launch snapshot cannot drift in what ``{config.*}`` / ``{$XDG_*}`` / ``~`` mean.
-  The llm-doc carries the §1A resolver SPLIT and the xdg map's shape.
+  the launch snapshot cannot drift in what ``{config.*}`` / ``{$NAME}`` / ``~`` mean.
+  The llm-doc carries the §1A resolver SPLIT and the env builder's shape.
 
   ⚑ *agent_name* is ``None`` for the SELECTION pass — no agent is known yet, so a
   ``{$AGENT}`` resolves to a recorded refusal rather than to a silent ``""``.
@@ -126,24 +126,31 @@ def host_resolve_ctx(std, group: "_WorksetGroup | None", agent_name: "str | None
 
   *group* is the working set the resolve is in, or ``None`` for a resolve in none
   (the system scope).  The primary working set is spelled like ``None``:
-  ``ResolveCtx.workset_name`` names a NAMED working set only.
+  ``{$WORKSET}`` names a NAMED working set only.
   """
+  from yapyon.environment import Environment  # type: ignore[import-untyped]
+
+  from kanibako.settings.config import read_system_env_allow
   from kanibako.settings.paths import host_config_map
-  from kanibako.utils.xdg import host_xdg_map
+  from kanibako.utils.xdg import build_resolution_env
   from kanibako.settings.settings_resolve import ResolveCtx
 
   workset_name = group.name if (group is not None and not group.is_default) else None
-  return ResolveCtx(
+  env, allow = build_resolution_env(
+    data_home=std.data_home,
     agent_name=agent_name,
     workset_name=workset_name,
+    extra_allow=read_system_env_allow(std.settings),
+  )
+  return ResolveCtx(
+    env=Environment(env, allow),
     host_home=str(Path.home()),
-    # ⚑⚑ BOTH MAPS ARE DERIVED BUILDERS, NEITHER IS A LITERAL HERE. The
-    # ``config=`` half used to be five string literals, and ``CONFIG_PATH_DEFAULTS``
-    # has declared SIX since ``config.journal`` landed the day after they were
-    # written: a binding sourced at ``@config.journal`` was accepted by ``config
-    # set`` and DROPPED at launch, silently, rc 0. ``paths.host_config_map`` derives
-    # the tier from the declared table, so the two cannot part again.
-    xdg=host_xdg_map(std.data_home),
+    # ⚑ THE ``config=`` HALF IS A DERIVED BUILDER, NOT A LITERAL HERE.  The map used to
+    # be five string literals, and ``CONFIG_PATH_DEFAULTS`` has declared SIX since
+    # ``config.journal`` landed the day after they were written: a binding sourced at
+    # ``@config.journal`` was accepted by ``config set`` and DROPPED at launch, silently,
+    # rc 0. ``paths.host_config_map`` derives the tier from the declared table, so the two
+    # cannot part again.
     config=host_config_map(std),
   )
 

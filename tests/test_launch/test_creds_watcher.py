@@ -8,6 +8,8 @@ helpers are driven over a real tmp dir (they are tiny + tolerant).
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import contextlib
 import fcntl
 import os
@@ -753,7 +755,6 @@ def registered_auth_context(tmp_path, monkeypatch):
   from kanibako import persona_store, targets
   from kanibako.plugins.claude import ClaudeTarget
   from kanibako.settings import config_io, settings_launch as sl
-  from kanibako.settings.settings_resolve import ResolveCtx
 
   std = SimpleNamespace(settings=tmp_path / "settings.yaml", agents=tmp_path / "agents")
   proj = SimpleNamespace(mode=SimpleNamespace(value="named"))
@@ -798,7 +799,7 @@ def registered_auth_context(tmp_path, monkeypatch):
     assert kwargs["agent_name"] == "navigator"
     return sl.LaunchInputs(
       sl.ResolveSubject.BOX,
-      ResolveCtx(identity.node, "ReviewSet", str(tmp_path), {}),
+      make_resolve_ctx(identity.node, "ReviewSet", str(tmp_path), {}),
       std.settings,
       {"workset.auth.path": "{agent.navigator.env.AUTH_STORE}"},
       {},

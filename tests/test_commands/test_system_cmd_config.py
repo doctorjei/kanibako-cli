@@ -27,6 +27,8 @@ fires).
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx, host_xdg_map
+
 import pytest
 import argparse
 from pathlib import Path
@@ -80,7 +82,6 @@ def _launch_auth_source(std, *, agent_name="claude", mode="primary"):
   """The LAUNCH's credential-sharing decision, off the REAL system settings
   file — the same ``build_launch_snapshot`` → ``resolve_auth_source`` read
   ``start._resolve_box_auth_source`` performs (system_path=std.settings)."""
-  from kanibako.utils.xdg import host_xdg_map
   from kanibako.settings.settings_launch import (
     auth_chain_floor,
     build_launch_snapshot,
@@ -88,9 +89,8 @@ def _launch_auth_source(std, *, agent_name="claude", mode="primary"):
     meta_runtime_floor,
     resolve_auth_source,
   )
-  from kanibako.settings.settings_resolve import ResolveCtx
 
-  ctx = ResolveCtx(
+  ctx = make_resolve_ctx(
     agent_name=agent_name,
     workset_name=None,
     host_home=str(Path.home()),

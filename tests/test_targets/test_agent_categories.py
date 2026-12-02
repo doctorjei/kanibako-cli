@@ -28,6 +28,8 @@ is asserted here, not assumed.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import logging
 
 import pytest
@@ -84,7 +86,7 @@ class DeclaringTarget(ShellTarget):
 
 
 def make_ctx(node: str) -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name=node,
     workset_name=None,
     host_home="/home/u",

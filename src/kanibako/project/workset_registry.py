@@ -150,9 +150,14 @@ def _write_doc(registry_path: Path, full_doc: dict) -> None:
 
 
 def _load_boxes_raw(registry_path: Path) -> tuple[dict, dict[str, str]]:
-  """Return ``(full_doc, boxes)`` for *registry_path* (absent file → empties)."""
+  """Return ``(full_doc, boxes)`` for *registry_path* (absent file → empties).
+
+  Member paths are EXPANDED on read (B13): files store the raw ``{$NAME}`` spelling.
+  """
+  from kanibako.settings.settings_resolve import expand_registry_path
+
   data = _load_raw(registry_path)
-  return data, {k: str(v) for k, v in _section(data, _BOXES_SECTION).items()}
+  return data, {k: expand_registry_path(str(v)) for k, v in _section(data, _BOXES_SECTION).items()}
 
 
 def _write_boxes(registry_path: Path, full_doc: dict, boxes: dict[str, str]) -> None:
@@ -181,7 +186,8 @@ def register_workset_box(registry_path: Path, box_name: str, path: Path) -> None
   refuse_marked_registry(registry_path)
   with rmw_lock(registry_path):
     full_doc, boxes = _load_boxes_raw(registry_path)
-    path_str = literal_path(path)
+    # ND7: stored AS GIVEN — the raw ``{$HOME}/…`` form survives; reads expand (B13).
+    path_str = str(path)
     # ⚑ Workspace-path uniqueness (Bug A durable fix): one workspace, EXACTLY one
     # box name.  Relaxing this refusal re-opens duplicate ``list`` rows.  It costs
     # the legitimate flows nothing — a re-register is idempotent and a MOVE (same

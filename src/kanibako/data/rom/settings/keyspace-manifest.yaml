@@ -1012,6 +1012,14 @@
     "default": None
     "note": "the CURRENT agent's NAME — starts as, and holds, the default until/unless changed. Behavior, not a path. RENAMED from system.default_agent (R-2 — D-M2 SUPERSEDED 2026-07-29: the one-char clash expired when the agent store dir became config.agents). A box or workset requests a different one with pref.system.agent (§2h); the CLI --agent beats both (§1A). `shell` ⇒ plain-shell box (D-M6). <None> ⇒ no default set, an agent must be named explicitly. Unset ⇒ setup has never run; refuse."
     "spec": "§2g (R-2)"
+  "system.env_allow":
+    "scope": "system"
+    "type": "list"
+    "owner": "shared"
+    "set": "cli+file"
+    "default": []
+    "note": "the user's additions to the host-side {$NAME} resolution context. Read from the system tier only — a lower scope cannot write a system key (scope-direction guard), so the context stays one host-wide value. STANDARD_ENV is ALWAYS in force and is not itself a value of the key; this ADDS names. A listed name that is unset still refuses, unless the value spells {__env__(\"NAME\", fallback)}. NEVER itself expanded: the list defines what expansion may read. Layer-1 config values expand against STANDARD_ENV only (§1)."
+    "spec": "§2g"
   "system.setup_completed":
     "scope": "system"
     # R-34: the VALUE is the version that completed setup
@@ -1295,10 +1303,9 @@
     "scope": "box"
     "type": "str"
     "set": "cli+file"
-    "default": "{$COLORTERM}"
-    "may_answer_absent": True
-    "note": "THE ONE env MEMBER KANIBAKO ITSELF DECLARES — shipped in core-defaults.yaml's `env: box:` table (D1-4/MBR-2 9ac0980, 2026-08-15), which REPLACED the first-run write that used to materialize the value into the system settings file. BOX scope because it describes the terminal a box runs in, not the host install; it resolves for every box, including installs predating the release, with no stored value anywhere. ⚑ A PASSTHROUGH, NOT A LITERAL (2026-09-20). The default was `truecolor`, which asserted a 24-bit-color capability on the HOST's behalf: COLORTERM is unstandardized, only the host can make that claim, and TERM beside it was already inherited. `{$COLORTERM}` carries the host's own signal; when the host sets none the value resolves to ABSENCE and the key is DROPPED (spec §0), so the box gets NO such variable — never an empty one, a third state readers misparse. An ORDINARY key of the parametric `env` category (§2a): write-many, so an override is the SAME key in a nearer file and the nearest wins, while the SAME VAR named at a SECOND scope is the launch REFUSAL naming both keys (see meta.assembly.env). Delivery is the §2d env channel, through meta.assembly.env. The category declares the FAMILY; this row declares the shipped DEFAULT. ⚑ `may_answer_absent: true` (2026-09-20) DECLARES the paragraph above as DATA any reader of this manifest can act on: THIS ROW'S DEFAULT MAY RESOLVE TO ABSENCE, and that is the declared answer rather than a dangling default. It is the row's OWN warrant — not an exemption kept somewhere else — which is what lets reachability conformance (property P of keyspec §0 'it must RESOLVE') read it off the row, name no key, and still admit no unexplained dangle: a declared default either RESOLVES, or DECLARES that it may answer absent. LEGAL ONLY where the default IS one whole-value host `{$VAR}` (a PASSTHROUGH), the single shape that can answer absence instead of a value; on a literal or a reference default absence is a DANGLE and P still says so."
-    "spec": "§2b (core-declared default, 2026-08-15)"
+    "default": None
+    "note": "AN ORDINARY key of the parametric `env` category (§2a), once a core-declared DEFAULT. ND6 (2026-12-02) DROPPED the shipped `{$COLORTERM}` PASSTHROUGH: COLORTERM is not in STANDARD_ENV, so a bare `{$COLORTERM}` REFUSES unless the name is listed in `system.env_allow` — and `box.env.COLORTERM` itself is what a nearer file sets to ship one. No default emits the variable now; a user who wants the host's signal sets `box.env.COLORTERM={$COLORTERM}` AND lists `COLORTERM` in `system.env_allow`."
+    "spec": "§2b"
   "box.bindings.ro":
     "scope": "box"
     "type": "dict"
@@ -1448,8 +1455,8 @@
     "scope": "agent"
     "type": "str"
     "set": "cli+file"
-    "default": "{$TERM}"
-    "note": "the HOST's terminal type, for EVERY agent — shipped in core-defaults.yaml's `env: agent.default:` table. The stored value is the EXPRESSION, not a resolved string: `{$TERM}` is expanded per launch by settings_resolve, which answers the host's TERM and falls back to `xterm` when the host's is empty or unset (a value that IS set passes through UNVALIDATED — a terminfo check would be a host-side guess about the box's database). ⚑ THE DEFAULT TIER, NOT A PER-NODE ROW, on [Jei:2026-09-19]: a terminal type is not a plain-shell concern. The agent tier's two cascade levels are overlaid PER NAME (§2a), so a plugin descriptor or any settings file overrides it for ONE agent and every other agent keeps inheriting — no restatement per node. ⚑ Same FAMILY contract as box.env.COLORTERM: an ORDINARY write-many key of the parametric `env` category, so an override is the SAME key in a nearer file and the nearest wins, while TERM named at a SECOND scope (box.env.TERM) is the launch REFUSAL naming both keys (see meta.assembly.env)."
+    "default": "{__env__(\"TERM\", \"xterm\")}"
+    "note": "the HOST's terminal type, for EVERY agent — shipped in core-defaults.yaml's `env: agent.default:` table. The stored value is the EXPRESSION, not a resolved string: `TERM` resolves host-side via STANDARD_ENV, and the OPT-IN fallback form keeps the old xterm behavior — a bare `{$TERM}` now REFUSES when the host sets none (ND6). ⚑ THE DEFAULT TIER, NOT A PER-NODE ROW, on [Jei:2026-09-19]: a terminal type is not a plain-shell concern. The agent tier's two cascade levels are overlaid PER NAME (§2a), so a plugin descriptor or any settings file overrides it for ONE agent and every other agent keeps inheriting — no restatement per node. ⚑ Same FAMILY contract as box.env.COLORTERM: an ORDINARY write-many key of the parametric `env` category, so an override is the SAME key in a nearer file and the nearest wins, while TERM named at a SECOND scope (box.env.TERM) is the launch REFUSAL naming both keys (see meta.assembly.env)."
     "spec": "§2d (default tier; all-agents, [Jei:2026-09-19])"
   "agent.<agent>.<key>":
     "scope": "agent"

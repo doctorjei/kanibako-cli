@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import re
+from tests.support.resolve_ctx import make_resolve_ctx
+
 
 import pytest
 
 from kanibako.agent_ref import CANONICAL_SEP
 from kanibako.settings.settings_resolve import (
-  DEFAULT_TERM,
-  ExprSyntaxError,
   GUEST_HOME,
   MAX_REF_DEPTH,
   UNSET,
@@ -18,7 +17,6 @@ from kanibako.settings.settings_resolve import (
   ResolvedValue,
   SettingsError,
   expand_expr,
-  expand_guest_home,
   literal_expr,
   match_braced,
   resolve_value,
@@ -37,7 +35,7 @@ def make_ctx(
   host_home: str = HOST_HOME,
   xdg: dict[str, str] | None = None,
 ) -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name=agent_name,
     workset_name=workset_name,
     host_home=host_home,
@@ -167,7 +165,7 @@ def test_expand_agent_var() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# {$TERM} — host-env twin of {$XDG_*}, with a LITERAL fallback and NO validation #
+# {$TERM} — a STANDARD_ENV name; the old xterm fallback is OPT-IN (ND6)         #
 # --------------------------------------------------------------------------- #
 
 
@@ -181,30 +179,37 @@ def test_expand_term_var_takes_the_host_value(monkeypatch: pytest.MonkeyPatch, v
   assert _expand_term(make_ctx()) == value
 
 
-@pytest.mark.parametrize("set_empty", [True, False])
-def test_expand_term_var_empty_or_unset_falls_back_to_xterm(
-  monkeypatch: pytest.MonkeyPatch, set_empty: bool
+def test_expand_term_var_empty_passes_through(monkeypatch: pytest.MonkeyPatch) -> None:
+  # ND6: an EMPTY TERM is SET — it passes through as "", it does not refuse and does
+  # not fall back.
+  monkeypatch.setenv("TERM", "")
+  assert _expand_term(make_ctx()) == ""
+
+
+def test_expand_term_var_unset_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
+  # ND6: TERM resolves via STANDARD_ENV, so an UNSET one REFUSES — the old `xterm`
+  # fallback is gone from the resolver.
+  monkeypatch.delenv("TERM", raising=False)
+  with pytest.raises(SettingsError, match="TERM"):
+    _expand_term(make_ctx())
+
+
+def test_expand_term_fallback_hole_restores_the_old_xterm_behavior(
+  monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-  # [Jei:2026-09-08]: "if TERM is empty, we should fall back to xterm". UNSET is the same
-  # nothing as EMPTY — the XDG twin reads both through one ``environ.get(var, "")``.
-  if set_empty:
-    monkeypatch.setenv("TERM", "")
-  else:
-    monkeypatch.delenv("TERM", raising=False)
-  assert _expand_term(make_ctx()) == DEFAULT_TERM == "xterm"
+  # The OPT-IN spelling {__env__("TERM", "xterm")} answers the fallback explicitly.
+  monkeypatch.delenv("TERM", raising=False)
+  assert (
+    expand_expr('{__env__("TERM", "xterm")}', space="host", ctx=make_ctx(), lookup=no_lookup)
+    == "xterm"
+  )
 
 
 @pytest.mark.parametrize("value", ["no-such-terminfo-entry-anywhere", "  ", "!!"])
 def test_expand_term_var_set_value_is_never_validated(
   monkeypatch: pytest.MonkeyPatch, value: str
 ) -> None:
-  """A SET ``TERM`` reaches the box verbatim — ONLY an empty one falls back.
-
-  ⚑ THIS TEST EXISTS TO STOP A FUTURE "missing symmetry" FIX. The ``{$XDG_*}`` twin ignores a
-  value that fails ``isabs``; ``TERM`` has no such pure test (usability is a terminfo lookup,
-  and the lookup that matters happens IN THE BOX, whose terminfo set this side cannot see).
-  Adding a host-side check here is the defect, not the cure.
-  """
+  """A SET ``TERM`` reaches the box verbatim — ONLY an unset one refuses (ND6)."""
   monkeypatch.setenv("TERM", value)
   assert _expand_term(make_ctx()) == value
 
@@ -213,7 +218,9 @@ def test_expand_term_var_honors_an_explicit_ctx_override(
   monkeypatch: pytest.MonkeyPatch,
 ) -> None:
   monkeypatch.setenv("TERM", "xterm-256color")
-  ctx = ResolveCtx(agent_name=None, workset_name=None, host_home=HOST_HOME, xdg={}, term="vt100")
+  ctx = make_resolve_ctx(
+    agent_name=None, workset_name=None, host_home=HOST_HOME, xdg={}, term="vt100"
+  )
   assert _expand_term(ctx) == "vt100"
 
 
@@ -275,6 +282,30 @@ def test_expand_at_is_literal() -> None:
   assert (
     expand_expr("@nosuch.path.data", space="host", ctx=make_ctx(), lookup=no_lookup)
     == "@nosuch.path.data"
+  )
+
+
+def test_at_literal_exempts_only_the_at_itself() -> None:
+  # B14: under ``at_literal``, ``@`` is a single literal char; a following ``{...}``
+  # still tokenizes (the old ``@{...}``-swallowing arm must not eat it).
+  seen: list[str] = []
+
+  def lookup(ref: str, chain: tuple[str, ...]) -> str:
+    seen.append(ref)
+    return "/x"
+
+  assert (
+    expand_expr("u@{a.b.c}", space="host", ctx=make_ctx(), lookup=lookup, at_literal=True)
+    == "u@/x"
+  )
+  assert seen == ["a.b.c"]
+
+
+def test_at_literal_doubled_braces_still_collapse() -> None:
+  # B14: ``{{``/``}}`` collapse normally after a literal ``@``.
+  assert (
+    expand_expr("u@{{host}}", space="host", ctx=make_ctx(), lookup=no_lookup, at_literal=True)
+    == "u@{host}"
   )
 
 
@@ -535,7 +566,8 @@ def test_expand_workset_none_raises() -> None:
     expand_expr("{$WORKSET}", space="host", ctx=make_ctx(workset_name=None), lookup=no_lookup)
 
 
-def test_expand_missing_xdg_raises() -> None:
+def test_expand_missing_xdg_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+  monkeypatch.delenv("XDG_STATE_HOME", raising=False)
   with pytest.raises(SettingsError, match="XDG_STATE_HOME"):
     expand_expr("{$XDG_STATE_HOME}", space="host", ctx=make_ctx(), lookup=no_lookup)
 
@@ -859,33 +891,3 @@ def test_the_two_unpackers_read_one_2_element_list_oppositely() -> None:
   assert unpack_bind(raw) == ("/left", "/right", None)
   assert unpack_bind_entry(raw) == ("/left", "/right")
   # i.e. "/right" is a DESTINATION to one and MOUNT OPTIONS to the other.
-
-
-# ---------------------------------------------------------------------------
-# expand_guest_home — the one ``{$GUEST_HOME}`` prefix expander
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-  ("value", "expected"),
-  [
-    ("{$GUEST_HOME}/x", f"{GUEST_HOME}/x"),
-    ("{$GUEST_HOME}", GUEST_HOME),
-    ("~/x", "~/x"),
-    ("/etc/x", "/etc/x"),
-    ("$TERM", "$TERM"),
-    ("$GUEST_HOMEX/x", "$GUEST_HOMEX/x"),
-    ("a/$GUEST_HOME/x", "a/$GUEST_HOME/x"),
-    ("a/{$GUEST_HOME}/x", "a/{$GUEST_HOME}/x"),
-    ("", ""),
-  ],
-)
-def test_expand_guest_home_substitutes_only_a_leading_token(value: str, expected: str) -> None:
-  assert expand_guest_home(value) == expected
-
-
-@pytest.mark.parametrize("value", ["$GUEST_HOME/x", "$GUEST_HOME", "${GUEST_HOME}/x"])
-def test_expand_guest_home_refuses_the_old_spelling_with_the_braced_cure(value: str) -> None:
-  # BARE-REF-GUARD (keyspec "References"): refused for one release, naming the cure.
-  with pytest.raises(ExprSyntaxError, match=re.escape("write '{$GUEST_HOME}'")):
-    expand_guest_home(value)

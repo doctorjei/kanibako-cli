@@ -7,6 +7,8 @@ not evidence of anything.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import logging
 
 import pytest
@@ -774,9 +776,8 @@ class TestSuppressionEndToEnd:
       build_launch_snapshot,
       snapshot_category_entries,
     )
-    from kanibako.settings.settings_resolve import ResolveCtx
 
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name="claude",
       workset_name=None,
       host_home="/home/host",

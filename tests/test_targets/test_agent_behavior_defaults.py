@@ -21,6 +21,8 @@ that agent.  A row that sets no value (``UNSET``, Q105) is left out of that floo
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import ast
 import sys
 from pathlib import Path
@@ -34,7 +36,7 @@ from kanibako.plugins.codex import CodexTarget
 from kanibako.plugins.goose import GooseTarget
 from kanibako.settings import agent_defaults, core_defaults
 from kanibako.settings.settings_launch import build_launch_snapshot, effective_behavior
-from kanibako.settings.settings_resolve import UNSET, ResolveCtx, SettingsError
+from kanibako.settings.settings_resolve import UNSET, SettingsError
 from kanibako.targets.assembly import assemble_argv
 from kanibako.targets.base import TargetSetting, descriptor_floor
 
@@ -242,7 +244,7 @@ def _snapshot_over(agent: str, system_file: Path, descriptors):
   """The launch's behavior snapshot for *agent* with *descriptors* as the plugin floor."""
   return build_launch_snapshot(
     agent_name=agent,
-    ctx=ResolveCtx(
+    ctx=make_resolve_ctx(
       agent_name=agent,
       workset_name=None,
       host_home="/home/host",

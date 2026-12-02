@@ -111,7 +111,6 @@ from kanibako.settings.paths import (
   system_path_floor,
   workset_settings_path,
 )
-from kanibako.utils.xdg import host_xdg_map
 from kanibako.settings.config_keys import is_path_valued_key, path_key_anchor
 from kanibako.settings.settings_assemble import (
   ReadPurpose,
@@ -175,7 +174,7 @@ from kanibako.settings.settings_resolve import (
   SettingsError,
   data_expr,
   expand_expr,
-  is_verbatim_text,
+  is_endpoint_text,
   literal_expr,
   normalize_bind_dest,
   unpack_bind_entry,
@@ -1333,6 +1332,7 @@ def _refuse_ambiguous_path_values(
   expanded: KeyStore,
   *,
   ctx: ResolveCtx,
+  active_agent: str | None,
   oracle: Callable[[str], KeyJudgment] = keyspace_verdict,
   valid_agents: AgentNames | None = None,
 ) -> None:
@@ -1406,7 +1406,7 @@ def _refuse_ambiguous_path_values(
   refusals = []
   for key, value, path in offenders:
     anchor_ref, anchor_label = path_key_anchor(
-      key, active_agent=ctx.agent_name, valid_agents=valid_agents
+      key, active_agent=active_agent, valid_agents=valid_agents
     )
     try:
       anchor: str | None = expand_expr(
@@ -1461,7 +1461,12 @@ def refuse_read_time_faults(
   and the undeclared entry on the next run.
   """
   _refuse_ambiguous_path_values(
-    written, expanded, ctx=ctx, oracle=oracle, valid_agents=valid_agents
+    written,
+    expanded,
+    ctx=ctx,
+    active_agent=active_agent or None,
+    oracle=oracle,
+    valid_agents=valid_agents,
   )
   _refuse_undeclared_snapshot(
     expanded,
@@ -3555,7 +3560,7 @@ def _persona_partial(
   ⚑ EVERY VALUE IS DATA, never an expression: the store's values come from a harness
   config, so a ``@``, ``$``, ``~`` or ``\\`` in one is literal.  Each enters as
   :func:`~kanibako.settings.settings_resolve.literal_expr` — except the endpoint, which
-  :func:`~kanibako.settings.settings_resolve.is_verbatim_text` makes text for EVERY
+  :func:`~kanibako.settings.settings_resolve.is_endpoint_text` makes text for EVERY
   source, so the expander keeps it as written and an escape here would be delivered.
   A ``None`` (a store ``null``) enters as a present ``None``: a set value (keyspec §2
   PERSONA-STORE INPUT) that beats ``agent.default.<key>``, as a settings-file ``null`` does.
@@ -3572,7 +3577,7 @@ def _persona_partial(
   active_node = KeyStore()
   for key, val in persona_values.items():
     category, sep, var = key.partition(".")  # FIRST dot only — see above.
-    if val is not None and not is_verbatim_text(("agent", agent_name, key)):
+    if val is not None and not is_endpoint_text(("agent", agent_name, key)):
       val = literal_expr(val)  # store values are data, never expressions — see above.
     if not sep:
       active_node[key] = val
@@ -4556,14 +4561,11 @@ def resolve_box_scalars(
       persona_values=persona_values,
     )
   else:
+    from kanibako.settings.agent_select import host_resolve_ctx
+
     snapshot = build_launch_snapshot(
       agent_name=agent_name,
-      ctx=ResolveCtx(
-        agent_name=agent_name,
-        workset_name=None,
-        host_home=str(Path.home()),
-        xdg=host_xdg_map(),
-      ),
+      ctx=host_resolve_ctx(std, None, agent_name),
       system_path=std.settings if std.settings.exists() else None,
       agent_path=agent_path,
       workset_path=workset_path,

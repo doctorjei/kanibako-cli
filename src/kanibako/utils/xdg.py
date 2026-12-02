@@ -1,10 +1,13 @@
-"""XDG base directories, runtime fallback, and host resolution maps."""
+"""XDG base directories, runtime fallback, and the host resolution environment."""
 
 from __future__ import annotations
 
 import os
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
+
+from yapyon.environment import STANDARD_ENV  # type: ignore[import-untyped]
 
 from kanibako.log import get_logger
 from kanibako.settings.bootstrap import (
@@ -166,7 +169,7 @@ def spec_default_xdg_map(data_home: Path | None) -> dict[str, str]:
   ⚑ PUBLIC for the second caller that needs exactly that guarantee:
   ``settings/workset_dirkeys.py`` resolves ``{$XDG_*}`` inside the ancestor WALK, where a
   mkdir-and-warn on a directory that turns out not to be a workset is a real side effect.
-  It is the SAME builder, not a copy — :func:`host_xdg_map` still wraps it.
+  It is the SAME XDG layer :func:`build_resolution_env` builds (without the RUNTIME_DIR arm).
   """
   xdg_map: dict[str, str] = {}
   for name, suffix in XDG_SPEC_DEFAULTS.items():
@@ -178,8 +181,44 @@ def spec_default_xdg_map(data_home: Path | None) -> dict[str, str]:
   return xdg_map
 
 
-def host_xdg_map(data_home: Path | None = None) -> dict[str, str]:
-  """THE single builder for the ``xdg=`` argument of every host-side ``ResolveCtx``."""
+#: The names kanibako injects into the resolution context as ITS OWN values, shadowing
+#: any host env var of the same name (the C7 shadow). ``AGENT``/``WORKSET`` are resolution
+#: values, NOT host env vars, so they are removed from ``os.environ`` and re-added only
+#: when a caller supplies them; unset, they are absent and ``{$AGENT}`` refuses.
+KANIBAKO_ENV_VARS: frozenset[str] = frozenset({"AGENT", "WORKSET"})
+
+
+def build_resolution_env(
+  *,
+  data_home: Path | None = None,
+  agent_name: str | None = None,
+  workset_name: str | None = None,
+  extra_allow: Iterable[str] = (),
+  include_runtime_dir: bool = True,
+) -> tuple[dict[str, str], frozenset[str]]:
+  """THE single builder for a host-side resolution context: ``(env, env_allow)``.
+
+  ``env`` is the host's ``os.environ`` with the XDG base dirs PRE-RESOLVED into it —
+  Yapyon has no freedesktop "iff set and absolute, else default" rule, so
+  :func:`resolve_xdg` supplies the resolved values and they overwrite the raw ones —
+  and ``AGENT``/``WORKSET`` injected when the caller names them.  ``env_allow`` is
+  ``STANDARD_ENV | extra_allow | {AGENT, WORKSET}``; *extra_allow* is the caller's
+  additions (``system.env_allow``), never expanded itself.
+
+  ⚑ ONE builder, so no call site keeps a PARTIAL per-context map (spec §1).  The
+  caller wraps the pair in ``yapyon.environment.Environment`` once per resolution
+  context (ND1); ``~`` handling is NOT part of this env — it stays kanibako's own.
+  """
   xdg_map = spec_default_xdg_map(data_home)
-  xdg_map[XDG_RUNTIME_DIR] = str(resolve_xdg(XDG_RUNTIME_DIR, None))
-  return xdg_map
+  if include_runtime_dir:
+    xdg_map[XDG_RUNTIME_DIR] = str(resolve_xdg(XDG_RUNTIME_DIR, None))
+  env = {name: value for name, value in os.environ.items() if name not in KANIBAKO_ENV_VARS}
+  env.update(xdg_map)
+  if agent_name is not None:
+    env["AGENT"] = agent_name
+  if workset_name is not None:
+    env["WORKSET"] = workset_name
+  allow = set(STANDARD_ENV)
+  allow.update(extra_allow)
+  allow.update(KANIBAKO_ENV_VARS)
+  return env, frozenset(allow)

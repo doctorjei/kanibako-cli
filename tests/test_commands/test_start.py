@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx, host_xdg_map
+
 import argparse
 import dataclasses
 import re
@@ -1857,10 +1859,9 @@ class TestDeliveredNames:
       build_launch_snapshot,
       snapshot_category_entries,
     )
-    from kanibako.settings.settings_resolve import ResolveCtx
     from kanibako.settings.store_collapse import collapse_env
 
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name=self.ACTIVE,
       workset_name="ws",
       host_home="/home/u",
@@ -5318,9 +5319,8 @@ class TestSpawnBudgetReachesTheDirector:
 
   def _snapshot(self, tmp_path, system_path):
     from kanibako.settings.settings_launch import build_launch_snapshot
-    from kanibako.settings.settings_resolve import ResolveCtx
 
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name="claude",
       workset_name=None,
       host_home=str(tmp_path),
@@ -8897,9 +8897,8 @@ class TestPersonaTokenCountsEveryMountedTier:
     """The gate's table, off the PRODUCTION chain (build → category entries)."""
     from kanibako.commands.start import _persona_secret_table
     from kanibako.settings.settings_launch import build_launch_snapshot
-    from kanibako.settings.settings_resolve import ResolveCtx
 
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name=active,
       workset_name="ws",
       host_home="/home/u",
@@ -8986,9 +8985,8 @@ class TestANullSecretPathOmitsTheMountTheGateCallsKeyless:
       build_launch_snapshot,
       snapshot_category_entries,
     )
-    from kanibako.settings.settings_resolve import ResolveCtx
 
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name=active,
       workset_name="ws",
       host_home="/home/u",
@@ -9070,10 +9068,9 @@ class TestAPerRunEBeatsASecretPath:
       build_launch_snapshot,
       snapshot_category_entries,
     )
-    from kanibako.settings.settings_resolve import ResolveCtx
     from kanibako.settings.store_collapse import collapse_env
 
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name=active,
       workset_name="ws",
       host_home="/home/u",
@@ -9218,9 +9215,8 @@ class TestPersonaSecretTableNamesAndDeliveries:
     """The gate's table, off the PRODUCTION chain (build → category entries)."""
     from kanibako.commands.start import _persona_secret_table
     from kanibako.settings.settings_launch import build_launch_snapshot
-    from kanibako.settings.settings_resolve import ResolveCtx
 
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name=active,
       workset_name="ws",
       host_home="/home/u",
@@ -12173,9 +12169,7 @@ class TestRetiredBehaviorRefusalWiring:
     from kanibako.settings.config import BOX_META_FILE
     from kanibako.settings.config_io import dump_doc
     from kanibako.settings.paths import STANDALONE_META_DIR
-    from kanibako.utils.xdg import host_xdg_map
     from kanibako.settings.settings_launch import build_launch_snapshot
-    from kanibako.settings.settings_resolve import ResolveCtx
 
     # ⚑ The box doc goes at the STANDALONE BOX TIER — ``box_data/box.yaml``,
     # not the root.  The root file is that box's WORKSET tier; while both
@@ -12196,7 +12190,7 @@ class TestRetiredBehaviorRefusalWiring:
       dump_doc(system_file, system_doc)
     return build_launch_snapshot(
       agent_name="claude",
-      ctx=ResolveCtx(
+      ctx=make_resolve_ctx(
         agent_name="claude",
         workset_name=None,
         host_home=str(tmp_path),

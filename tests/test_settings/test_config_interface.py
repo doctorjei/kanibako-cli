@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import io
 import re
 
@@ -711,7 +713,6 @@ class TestCapturedBoxScalarDisplay:
   @pytest.mark.parametrize("file_model", [None, "file:image"])
   def test_effective_scalars_reuse_live_snapshot(self, tmp_path, monkeypatch, capsys, file_model):
     from kanibako.settings import config_io, settings_launch as sl
-    from kanibako.settings.settings_resolve import ResolveCtx
 
     box = tmp_path / BOX_META_FILE
     dump_doc(box, {"box": {"image": "{agent.claude.model}"}})
@@ -721,7 +722,9 @@ class TestCapturedBoxScalarDisplay:
     live = {"model": "live:image"}
     snapshot = sl.build_launch_snapshot(
       agent_name="claude",
-      ctx=ResolveCtx(agent_name="claude", workset_name=None, host_home=str(tmp_path), xdg={}),
+      ctx=make_resolve_ctx(
+        agent_name="claude", workset_name=None, host_home=str(tmp_path), xdg={}
+      ),
       system_path=None,
       agent_path=agent if file_model is not None else None,
       workset_path=None,
@@ -4408,9 +4411,8 @@ class TestWorksetDefaultsBoxCascade:
     merge → expand) over the two settings files, with a floor default
     underneath (so a wrong-file write is distinguishable from fallback)."""
     from kanibako.settings.settings_launch import build_launch_snapshot
-    from kanibako.settings.settings_resolve import ResolveCtx
 
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name="claude",
       workset_name=None,
       host_home="/home/host",
@@ -5367,37 +5369,37 @@ class TestSiblingDownwardKeyGetAtNoun:
 
 
 class TestSetTimeCtxUsesHostXdgMap:
-  """Dedup — ``_set_time_ctx`` must route its ``$XDG_*`` map through the
-  canonical :func:`kanibako.utils.xdg.host_xdg_map` builder (spec §1 XDG clause +
-  L2 §3 single-source-of-truth: ONE builder supplies every host-side context),
-  not a hand-rolled 5-var dict.  (The builder's own resolution coverage lives
-  in test_system_paths.py ``TestHostXdgMap`` — this only proves the wiring.)"""
+  """Dedup — ``_set_time_ctx`` must route its ``{$NAME}`` namespace through the
+  canonical :func:`kanibako.utils.xdg.build_resolution_env` builder (spec §1:
+  ONE builder supplies every host-side context), not a hand-rolled map.  (The
+  builder's own coverage lives in test_system_paths.py ``TestHostXdgMap``.)"""
 
-  def test_set_time_ctx_xdg_equals_host_xdg_map(self):
+  def test_set_time_ctx_env_exposes_the_standard_host_env(self, monkeypatch):
+    import os
+
     from kanibako.settings.config_interface import _set_time_ctx
-    from kanibako.utils.xdg import host_xdg_map
 
+    monkeypatch.setenv("HOME", "/home/host")
     ctx = _set_time_ctx()
-    assert ctx.xdg == host_xdg_map()
+    assert ctx.env.get("HOME") == "/home/host"
+    assert os.environ.get("HOME") == "/home/host"
 
-  def test_set_time_ctx_calls_host_xdg_map(self, monkeypatch):
-    # Non-vacuous: prove the wiring routes THROUGH the builder (so a revert
-    # to a hand-rolled map that happens to produce equal output still fails).
-    # RED at baseline: the inline dict never calls host_xdg_map → sentinel
-    # is not observed in ctx.xdg.
+  def test_set_time_ctx_routes_through_build_resolution_env(self, monkeypatch):
+    # Non-vacuous: prove the wiring routes THROUGH the builder.
+    import kanibako.utils.xdg as xdg
+
+    seen = []
+
+    def fake_builder(**kwargs):
+      seen.append(kwargs)
+      return {"SENTINEL_VAR": "yes"}, frozenset({"SENTINEL_VAR"})
+
+    monkeypatch.setattr(xdg, "build_resolution_env", fake_builder)
     import kanibako.settings.config_interface as ci
 
-    sentinel = {"XDG_DATA_HOME": "/SENTINEL"}
-    monkeypatch.setattr(
-      # ⚑ NO raising=False: with it, a _host_xdg_map that moved out of
-      # this module would make the patch a silent no-op and leave the
-      # test "passing" while proving nothing.
-      ci,
-      "_host_xdg_map",
-      lambda *a, **k: dict(sentinel),
-    )
     ctx = ci._set_time_ctx()
-    assert ctx.xdg == sentinel
+    assert ctx.env.get("SENTINEL_VAR") == "yes"
+    assert seen == [{}]
 
 
 # ---------------------------------------------------------------------------
@@ -6018,9 +6020,8 @@ class TestAgentNodeBindWriteRouteRetired:
 
 
 def _bind_launch_ctx():
-  from kanibako.settings.settings_resolve import ResolveCtx
 
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name="claude",
     workset_name=None,
     host_home="/home/host",
@@ -6675,7 +6676,6 @@ class TestEffectiveCategoryBlock:
       build_launch_snapshot,
       snapshot_category_entries,
     )
-    from kanibako.settings.settings_resolve import ResolveCtx
 
     # The agent file is rooted at ``self:``, which IS ``agent.<node>`` — the file is
     # that node's own, so the category tables sit DIRECTLY under the root and a
@@ -6706,7 +6706,7 @@ class TestEffectiveCategoryBlock:
         }
       },
     )
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name="claude",
       workset_name=None,
       host_home="/home/host",
@@ -7300,7 +7300,6 @@ class TestPrefShow:
     result half becomes the suppression message and this reddens.
     """
     from kanibako.settings.settings_launch import build_launch_snapshot
-    from kanibako.settings.settings_resolve import ResolveCtx
 
     box_file = tmp_path / "box-settings.yaml"
     dump_doc(
@@ -7317,7 +7316,7 @@ class TestPrefShow:
     )
     snap = build_launch_snapshot(
       agent_name="claude",
-      ctx=ResolveCtx(
+      ctx=make_resolve_ctx(
         agent_name="claude",
         workset_name=None,
         host_home="/home/host",
@@ -8948,7 +8947,7 @@ class TestScalarFamilyReadRefusal:
     applying it must not drift into two sentences for one refusal."""
     from kanibako.settings.keystore import KeyStore
     from kanibako.settings.settings_launch import snapshot_category_entries
-    from kanibako.settings.settings_resolve import ResolveCtx, SettingsError
+    from kanibako.settings.settings_resolve import SettingsError
 
     cf, ssp, agents = self._files(tmp_path)
     self._author(ssp, ("system", "env"), "FOO", ["--x", "--w"])
@@ -8958,7 +8957,7 @@ class TestScalarFamilyReadRefusal:
       snapshot_category_entries(
         KeyStore({"system": {"env": {"FOO": ["--x", "--w"]}}}),
         active_agent="claude",
-        box_ctx=ResolveCtx(
+        box_ctx=make_resolve_ctx(
           agent_name="claude",
           workset_name=None,
           host_home="/home/host",

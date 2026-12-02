@@ -34,13 +34,14 @@ read any key in this file as evidence that a bind is settable from the CLI.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import pytest
 
 from kanibako.settings.kb_store import __MISSING__
 from kanibako.settings.keystore import KeyStore
 from kanibako.settings.settings_configset import OK, Error, validate_config_set
 from kanibako.settings.settings_expand import expand
-from kanibako.settings.settings_resolve import ResolveCtx
 
 # --------------------------------------------------------------------------- #
 # Test stubs for the injected callback                                        #
@@ -55,7 +56,7 @@ _KEYSPACE: dict = {
 }
 #: A ctx whose XDG/home set makes {$XDG_DATA_HOME}/{$XDG_STATE_HOME} resolvable and
 #: {$NOPE_VAR} / {$XDG_CACHE_HOME} unset (→ a defect the lenient expand records).
-_CTX = ResolveCtx(
+_CTX = make_resolve_ctx(
   agent_name="claude",
   workset_name="ws",
   host_home="/home/u",

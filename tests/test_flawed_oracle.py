@@ -30,6 +30,8 @@ write ``agent.<agent>.<category>.<name>``.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 from re import compile as _re_compile
 
 from collections.abc import Callable, Mapping
@@ -368,7 +370,7 @@ def make_ctx(
   host_home: str = HOST_HOME,
   xdg: dict[str, str] | None = None,
 ) -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name=agent_name,
     workset_name=workset_name,
     host_home=host_home,

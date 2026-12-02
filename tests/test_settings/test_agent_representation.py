@@ -16,6 +16,8 @@ binding key named ``get``/``items`` could never shadow a method.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 from pathlib import Path
 
 from kanibako.settings.agent_representation import agent_default_partial
@@ -537,10 +539,9 @@ class TestAgentCategoriesForNodeOnCommon:
       build_launch_snapshot,
       snapshot_category_entries,
     )
-    from kanibako.settings.settings_resolve import ResolveCtx
 
     node = "nav℘claude"
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name=node,
       workset_name=None,
       host_home="/home/h",

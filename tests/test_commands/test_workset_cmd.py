@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx, host_xdg_map
+
 import argparse
 import errno
 import os
@@ -3107,9 +3109,7 @@ class TestPrimaryWorksetSpecConvergence:
     ``build_launch_snapshot`` pipeline.
     """
     from kanibako.settings.paths import resolve_project
-    from kanibako.utils.xdg import host_xdg_map
     from kanibako.settings.settings_launch import build_launch_snapshot
-    from kanibako.settings.settings_resolve import ResolveCtx
 
     config = load_config(config_file)
     std = load_std_paths(config)
@@ -3129,7 +3129,7 @@ class TestPrimaryWorksetSpecConvergence:
     from kanibako.settings.paths import workset_settings_path
 
     workset_path = workset_settings_path(proj.group)
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name=None,
       workset_name=None,
       host_home=str(tmp_home),
@@ -3318,7 +3318,6 @@ class TestWorksetEnv:
     from kanibako.settings.config_io import load_doc
     from kanibako.settings.keystore import KeyStore
     from kanibako.settings.settings_launch import snapshot_category_entries
-    from kanibako.settings.settings_resolve import ResolveCtx
     from kanibako.settings.store_collapse import collapse_env
 
     std = load_std_paths(load_config(config_file))
@@ -3334,7 +3333,7 @@ class TestWorksetEnv:
         },
       }
     )
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name="claude",
       workset_name=None,
       host_home="/home/host",
@@ -3459,9 +3458,7 @@ class TestPrimaryWorksetMigration:
     """
     from kanibako.settings.keystore import KeyStore
     from kanibako.settings.paths import resolve_project, workset_settings_path
-    from kanibako.utils.xdg import host_xdg_map
     from kanibako.settings.settings_launch import build_launch_snapshot
-    from kanibako.settings.settings_resolve import ResolveCtx
 
     config = load_config(config_file)
     std = load_std_paths(config)
@@ -3481,7 +3478,7 @@ class TestPrimaryWorksetMigration:
       initialize=True,
     )
 
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name=None,
       workset_name=None,
       host_home=str(tmp_home),

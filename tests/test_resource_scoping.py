@@ -8,6 +8,7 @@ cache) are now ``agent.<agent>.common.*`` category entries.  Those tests are rem
 
 from __future__ import annotations
 
+
 from unittest.mock import MagicMock
 
 import pytest

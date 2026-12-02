@@ -15,6 +15,8 @@ Covers:
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 from pathlib import Path
 
 import pytest
@@ -34,7 +36,7 @@ AGENTS = frozenset({"claude", "goose", "codex"})
 
 
 def _ctx(agent_name: str | None = None) -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name=agent_name,
     workset_name=None,
     host_home="/home/host",

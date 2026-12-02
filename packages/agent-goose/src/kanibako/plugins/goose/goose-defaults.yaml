@@ -9,7 +9,7 @@
 # values did.
 #
 # What lives here (DECLARATIVE) vs what stays code-resolved in target.py:
-#   * DECLARATIVE — everything below (in-box destinations are `{$GUEST_HOME}`
+#   * DECLARATIVE — everything below (in-box destinations are `~`
 #     expressions the loader expands; no `/home/agent` literal here).
 #   * CODE-RESOLVED — the CRITICAL host binary path stays in `target.py`
 #     `detect()` (the `_BINARY` = ~/.local/bin/goose contract constant; `$PATH`
@@ -23,7 +23,7 @@
   "bindings":
     - "key": "binary"
       "origin": "binary"
-      "box_dest": "{$GUEST_HOME}/.local/bin/goose"
+      "box_dest": "~/.local/bin/goose"
       "owner": "shared"
       "kind": "file"
       "scope": "agent_critical"
@@ -43,7 +43,7 @@
     - "key": "managed_pointer"
       "origin": "literal"
       "literal_src_pkg": "data/KICKOFF.md"
-      "box_dest": "{$GUEST_HOME}/.config/kanibako/kickoff.md"
+      "box_dest": "~/.config/kanibako/kickoff.md"
       "owner": "shared"
       "kind": "file"
       "scope": "agent"
@@ -199,7 +199,7 @@
 # ordinary settings keys, not a private channel: a user overrides one by writing the
 # SAME key in a nearer file, and naming the same VAR at a second scope (say
 # `box.env.GOOSE_DISABLE_KEYRING`) REFUSES the launch naming both keys.  Values are
-# STRINGS (quote them); `{$GUEST_HOME}` is expanded by the loader.
+# STRINGS (quote them); `~` is the box home; env VALUES are absolute guest paths (B12).
 #
 # ⚑ These are the PLUGIN-REQUIRED variables — the box does not work without them —
 # which is exactly the set spec §2d says stays plugin-declared.  USER-PREFERENCE
@@ -225,4 +225,4 @@
   # as a context FILE and name it `.additionalContext.md` DELIBERATELY so it sticks
   # out: once goose gains hook additionalContext injection, migrate goose to the
   # claude/codex SessionStart-hook path and drop this file + its CONTEXT_FILE_NAMES entry.
-  "KANIBAKO_DIRECTIVE_FINAL": "{$GUEST_HOME}/.config/goose/.additionalContext.md"
+  "KANIBAKO_DIRECTIVE_FINAL": "/home/agent/.config/goose/.additionalContext.md"

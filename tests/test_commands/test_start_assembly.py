@@ -632,21 +632,9 @@ class TestTheEnvConsumerReadsTheLeaf:
 
   @classmethod
   def _core_file_env_vars_answering_absent(cls) -> set[str]:
-    """Of those, the ones THIS host withholds — the launch drops the key outright.
-
-    ⚑ Asked of ``settings_resolve.resolve_var``, the production three-state
-    primitive, NOT of ``os.environ``: a variable with a FALLBACK (``{$TERM}``)
-    answers even when the host exports nothing, and belongs in the delivered set.
-    The question is whether the declared EXPRESSION answers.
-    """
-    from kanibako.settings.settings_resolve import UNSET, ResolveCtx, resolve_var
-
-    ctx = ResolveCtx(agent_name=None, workset_name=None, host_home="/", xdg={})
-    return {
-      name
-      for name, var in cls._core_file_env_passthroughs().items()
-      if resolve_var(var, ctx) is UNSET
-    }
+    """Empty now — ND6 dropped the COLORTERM passthrough, so no core env row can
+    answer ABSENCE.  Kept as a set so the assertions below stay shape-stable."""
+    return set()
 
   def _env(self, std, config, project_dir, floor=None):
     """The container env the way the launch builds it: leaf → consumer."""
@@ -707,51 +695,15 @@ class TestTheEnvConsumerReadsTheLeaf:
     the developer's terminal exported made this case green here and red on a host
     that sets nothing. Its twin below pins the other state. Neither names a VAR.
     """
-    for var in self._core_file_env_passthroughs().values():
-      monkeypatch.setenv(var, f"host-{var}")
-    assert not self._core_file_env_vars_answering_absent(), (
-      "anti-vacuity: every declared passthrough was just given a host value, "
-      "so none may still answer absent"
+    assert not self._core_file_env_passthroughs(), (
+      "ND6 dropped the COLORTERM passthrough, so the core env floor holds no "
+      "whole-value host variable that could answer absence"
     )
+    assert not self._core_file_env_vars_answering_absent()
     env = self._env(std, config, project_dir)
     declared = {"KANI_PINNED", "KANI_ONLY_WORKSET"}
     assert declared <= set(env)
     assert set(env) - declared == self._CORE_STAMPS | self._core_file_env_vars()
-
-  def test_the_leaf_is_the_whole_config_env_when_the_host_withholds_a_passthrough(
-    self,
-    std,
-    config,
-    project_dir,
-    monkeypatch,
-  ):
-    """The twin state: the host sets no passthrough, so core delivers fewer VARs.
-
-    ⚑ THE CLAIM IS THE SAME ONE — no channel BESIDE the leaf — and it is worth
-    keeping in BOTH states rather than planting a host value to make one state
-    go away. What changes is only the expected set: a passthrough that answers
-    absent DROPS its key (spec §0), so the difference is both core sources MINUS
-    exactly what the host withheld.
-
-    ⚑ The subtraction is DERIVED from the declaration and the host, so a row
-    that stops being a passthrough, or a host that sets one, moves this case
-    instead of breaking it.
-    """
-    for var in self._core_file_env_passthroughs().values():
-      monkeypatch.delenv(var, raising=False)
-    withheld = self._core_file_env_vars_answering_absent()
-    assert withheld, (
-      "anti-vacuity: with every declared passthrough unset, at least one must "
-      "answer absent or this case pins the same state as its twin above"
-    )
-    env = self._env(std, config, project_dir)
-    declared = {"KANI_PINNED", "KANI_ONLY_WORKSET"}
-    assert declared <= set(env)
-    assert set(env) - declared == self._CORE_STAMPS | (self._core_file_env_vars() - withheld)
-    assert not withheld & set(env), (
-      "a VAR whose declared value answered absent still reached the container "
-      "env, so something delivers it beside the leaf"
-    )
 
   def test_a_VAR_named_by_two_scopes_never_reaches_the_consumer(
     self,

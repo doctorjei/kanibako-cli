@@ -83,9 +83,22 @@ def load_registry(path: Path) -> dict[str, RigRecord]:
     kwargs: dict[str, object] = {"name": name}
     for field_name in _INNER_FIELDS:
       if field_name in table:
-        kwargs[field_name] = table[field_name]
+        kwargs[field_name] = _expand(field_name, table[field_name])
     records[name] = RigRecord(**kwargs)  # type: ignore[arg-type]
   return records
+
+
+#: The rig-record fields that hold HOST PATHS — expanded on read (B13).
+_RIG_PATH_FIELDS = frozenset({"source", "foundation_source"})
+
+
+def _expand(field_name: str, value: object) -> object:
+  """A stored rig field; a host-path field is ``{$NAME}``-expanded on read (B13)."""
+  if field_name not in _RIG_PATH_FIELDS or not isinstance(value, str):
+    return value
+  from kanibako.settings.settings_resolve import expand_registry_path
+
+  return expand_registry_path(value)
 
 
 def save_registry(path: Path, records: dict[str, RigRecord]) -> None:

@@ -21,6 +21,8 @@ arbitration") and never merges (block 2b).
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import copy
 from unittest.mock import Mock
 
@@ -58,7 +60,7 @@ def _ctx(
   host_home: str = HOST_HOME,
   xdg: dict[str, str] | None = None,
 ) -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name=agent_name,
     workset_name=workset_name,
     host_home=host_home,
@@ -896,8 +898,9 @@ def test_lenient_collects_unknown_var() -> None:
   assert expanded["c"] == "/ok"
 
 
-def test_lenient_collects_unset_xdg_var() -> None:
-  # A known XDG name absent from ctx.xdg is unset → collected (not raised).
+def test_lenient_collects_unset_xdg_var(monkeypatch: pytest.MonkeyPatch) -> None:
+  # An XDG name the host does not export is unset → collected (not raised).
+  monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
   snap = KeyStore({"a": "{$XDG_CACHE_HOME}/x"})
   expanded, errors = expand(snap, _ctx(), collect_errors=True)
   assert "a" in errors and "XDG_CACHE_HOME" in errors["a"]
@@ -1170,80 +1173,44 @@ def test_env_value_expands_term_host_side(monkeypatch: pytest.MonkeyPatch) -> No
   assert _probe(out, "box", "env", "TERM_PROGRAM") == "vscode"
 
 
-def test_env_value_term_falls_back_when_the_host_has_none(
+def test_env_value_term_unset_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
+  # ND6: TERM resolves via STANDARD_ENV, so an UNSET one REFUSES (no xterm fallback).
+  monkeypatch.delenv("TERM", raising=False)
+  with pytest.raises(SettingsError, match="TERM"):
+    expand(KeyStore({"box": {"env": {"TERM": "{$TERM}"}}}), _ctx())
+
+
+def test_env_value_term_fallback_hole_answers_xterm(
   monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+  # The OPT-IN spelling restores the old host-then-xterm behavior.
   monkeypatch.delenv("TERM", raising=False)
-  out = expand(KeyStore({"box": {"env": {"TERM": "{$TERM}"}}}), _ctx())
+  out = expand(KeyStore({"box": {"env": {"TERM": '{__env__("TERM", "xterm")}'}}}), _ctx())
   assert _probe(out, "box", "env", "TERM") == "xterm"
 
 
 # --------------------------------------------------------------------------- #
-# {$COLORTERM} — a PASSTHROUGH, so absence is an ANSWER and not a failure       #
+# {$COLORTERM} — NOT exposed: refuses unless system.env_allow lists it (ND6)   #
 # --------------------------------------------------------------------------- #
-#
-# ⚑ THE PAIR ABOVE AND THE PAIR BELOW ARE THE WHOLE CONTRAST, which is why they sit
-# together: ``{$TERM}`` ALWAYS answers (``xterm`` when the host has none) and
-# ``{$COLORTERM}`` sometimes answers NOTHING.  The spec's ``box.env.COLORTERM`` row
-# states it — "the host's signal PASSED THROUGH, and ABSENT in the box when the host
-# sets none" — because ``COLORTERM`` is unstandardized and an empty one is a third
-# state readers misparse.  A test asserting ``== ""`` here would be asserting the
-# defect.
 
 
-def test_env_value_expands_colorterm_host_side(
+def test_env_value_colorterm_refuses_when_not_exposed(
   monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-  """A host ``COLORTERM`` reaches the box VERBATIM — the passthrough half.
-
-  ⚑ Whatever the host says, not a value we vet: ``COLORTERM`` is a capability claim
-  and only the host can make it, so an unfamiliar spelling passes through exactly as
-  a set ``TERM`` does.
-  """
+  """COLORTERM is not in STANDARD_ENV, so a bare ``{$COLORTERM}`` REFUSES by name."""
   monkeypatch.setenv("COLORTERM", "24bit")
-  out = expand(KeyStore({"box": {"env": {"COLORTERM": "{$COLORTERM}"}}}), _ctx())
+  with pytest.raises(SettingsError, match="COLORTERM"):
+    expand(KeyStore({"box": {"env": {"COLORTERM": "{$COLORTERM}"}}}), _ctx())
+
+
+def test_env_value_colorterm_resolves_when_exposed(
+  monkeypatch: pytest.MonkeyPatch,
+) -> None:
+  """A host COLORTERM reaches the box VERBATIM once the context EXPOSES the name."""
+  monkeypatch.setenv("COLORTERM", "24bit")
+  ctx = make_resolve_ctx(colorterm="24bit")
+  out = expand(KeyStore({"box": {"env": {"COLORTERM": "{$COLORTERM}"}}}), ctx)
   assert _probe(out, "box", "env", "COLORTERM") == "24bit"
-
-
-def test_env_value_colorterm_is_dropped_when_the_host_has_none(
-  monkeypatch: pytest.MonkeyPatch,
-) -> None:
-  """Host sets none ⇒ the KEY IS GONE from the snapshot, not present-and-empty.
-
-  ⚑ ``__MISSING__``, never ``""``. The distinction is the point of the change: an
-  empty ``COLORTERM`` is a third state, and a reader that tests only for the
-  variable's PRESENCE would read one as the capability claim the host never made.
-  """
-  monkeypatch.delenv("COLORTERM", raising=False)
-  out = expand(KeyStore({"box": {"env": {"COLORTERM": "{$COLORTERM}"}}}), _ctx())
-  assert _probe(out, "box", "env", "COLORTERM") is __MISSING__
-
-
-def test_env_value_colorterm_treats_an_empty_host_value_as_absence(
-  monkeypatch: pytest.MonkeyPatch,
-) -> None:
-  """``COLORTERM=""`` on the host is ABSENCE, not a third answer carried through.
-
-  Same rule ``_host_term`` keeps for an empty ``TERM`` — an empty string is not a
-  value — but with the opposite destination, because there is no fallback to fall to.
-  """
-  monkeypatch.setenv("COLORTERM", "")
-  out = expand(KeyStore({"box": {"env": {"COLORTERM": "{$COLORTERM}"}}}), _ctx())
-  assert _probe(out, "box", "env", "COLORTERM") is __MISSING__
-
-
-def test_embedded_colorterm_substitutes_empty_and_keeps_its_key(
-  monkeypatch: pytest.MonkeyPatch,
-) -> None:
-  """EMBEDDED, the whole-value drop's twin: the token empties, the holder key SURVIVES.
-
-  Absence deletes the key only where the whole value IS the token. Here the key's
-  value is a sentence the user wrote, and it still exists — exactly as an embedded
-  ``{key}``-ref to an absent key behaves (``_lookup_str``).
-  """
-  monkeypatch.delenv("COLORTERM", raising=False)
-  out = expand(KeyStore({"box": {"env": {"NOTE": "color={$COLORTERM};"}}}), _ctx())
-  assert _probe(out, "box", "env", "NOTE") == "color=;"
 
 
 def test_a_whole_value_var_box_side_stays_raw_in_deferred_space() -> None:
@@ -1700,22 +1667,19 @@ def test_a_guest_valued_context_would_change_both_answers() -> None:
   assert resolve_box_dest(BOX_DEST_EXPRESSION, guest_ctx) == "/path/b/qat"
 
 
-def test_the_context_map_is_the_only_variable_source(monkeypatch) -> None:
-  """No ambient environment is consulted — not the host's, not any box's.
+def test_the_context_env_overrides_the_ambient_host_env(monkeypatch) -> None:
+  """The ctx's explicit values win; without them, the AMBIENT host env is the source.
 
-  ``ResolveCtx.xdg`` is the ONE variable map the engine reads; there is no
-  guest-side map to leak from, and an unknown name is a NAMED error rather than
-  a fabricated default or an ``os.environ`` fallback.
+  ND1: the environment snapshot IS ``os.environ`` (filtered), so an un-mapped
+  ``{$XDG_*}`` falls through to the host's — the OLD "empty map refuses" rule is gone.
   """
   monkeypatch.setenv(BOX_HALF_VAR, SIMULATED_GUEST_VARS[BOX_HALF_VAR])
   monkeypatch.setenv(HOST_HALF_VAR, SIMULATED_GUEST_VARS[HOST_HALF_VAR])
-  # The ctx still decides.
+  # The ctx's explicit XDG map still decides, host ambient env notwithstanding.
   assert resolve_box_dest(BOX_DEST_EXPRESSION, _simulated_host_ctx()) == BOX_DEST_ON_THE_HOST
-  # An empty map does NOT fall through to the process environment.
+  # With no explicit map, the host env IS consulted (the empty map no longer refuses).
   empty_map_ctx = _ctx(host_home=SIMULATED_HOST_HOME, xdg={})
-  with pytest.raises(SettingsError) as exc:
-    resolve_box_dest(BOX_DEST_EXPRESSION, empty_map_ctx)
-  assert BOX_HALF_VAR in str(exc.value)
+  assert resolve_box_dest(BOX_DEST_EXPRESSION, empty_map_ctx) == "/path/b/qat"
 
 
 def test_space_selects_the_home_and_nothing_else_about_variables() -> None:

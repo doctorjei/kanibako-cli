@@ -24,6 +24,8 @@ re-pointed at the surviving raiser rather than deleted.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import dataclasses
 
 import pytest
@@ -55,7 +57,7 @@ DEST = f"{GUEST}/x"
 
 
 def make_ctx() -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name="claude",
     workset_name="myws",
     host_home="/home/u",

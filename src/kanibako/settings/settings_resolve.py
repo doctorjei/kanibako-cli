@@ -9,12 +9,13 @@ See ``llm-docs/kanibako/settings/settings_resolve.py.md``.
 
 from __future__ import annotations
 
-import os
 import posixpath
 import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
+
+from yapyon.environment import Environment  # type: ignore[import-untyped]
 
 # ⚑⚑ THE IMPORT-TIME CLOSURE IS ``agent_ref`` + ``errors`` AND NOTHING ELSE — not ``config.py``,
 # not ``paths.py``. This module is the bottom of the dependency order and they all import IT; a
@@ -46,24 +47,6 @@ GUEST_HOME = "/home/agent"
 # ``runtime.container.KEEP_ID_USERNS`` is built from these two ids.
 GUEST_UID = 1000
 GUEST_GID = 1000
-
-
-def expand_guest_home(value: str) -> str:
-  """Expand a leading ``{$GUEST_HOME}`` in a box-side path expression.
-
-  The defaults files write every in-box destination as a ``{$GUEST_HOME}``
-  expression so the guest-home literal lives in exactly one place (the
-  :data:`~kanibako.settings.settings_resolve.GUEST_HOME` constant, single SoT).  Only the
-  leading token is substituted; the rest is left verbatim.
-  BARE-REF-GUARD: a leading ``$GUEST_HOME`` / ``${GUEST_HOME}`` is refused with the
-  braced cure (keyspec "References"); ``GUEST_HOME`` is a known variable here only.
-  """
-  token = "{$GUEST_HOME}"
-  if value.startswith(token):
-    return GUEST_HOME + value[len(token) :]
-  if value[:1] == "$":
-    refuse_bare_reference(value, 0, is_var=lambda name: name == "GUEST_HOME")
-  return value
 
 
 # The GUEST workspace/vault leaves, in the two forms their consumers need: a RELPATH to join onto
@@ -155,66 +138,22 @@ class _Unset:
 
 UNSET = _Unset()
 
-#: The terminal type a box gets when the HOST has none. [Jei:2026-09-08]: an EMPTY (or unset)
-#: ``TERM`` falls back to this — and ONLY an empty one; a SET value passes through UNVALIDATED.
-DEFAULT_TERM = "xterm"
-
-
-def _host_term() -> str:
-  """Read the host's ``TERM`` for ``$TERM``; empty or unset ⇒ :data:`DEFAULT_TERM`.
-
-  ⚑ A SET VALUE IS DELIBERATELY NOT CHECKED, and the asymmetry with the ``$XDG_*`` twin
-  (``utils.xdg.resolve_xdg``, which ignores a relative value) is the point: ``os.path.isabs`` is
-  a pure test on a string, while "is this ``TERM`` usable" is a terminfo lookup — and this
-  resolution runs HOST-side for a consumer that is IN the box, whose terminfo set differs.
-  A host-side check would be guessing about a place it cannot see, so an unusable value is
-  carried through and degrades the terminal in the box, visibly and overridably by setting
-  the key. Do NOT restore the symmetry here.
-  """
-  return os.environ.get("TERM", "") or DEFAULT_TERM
-
-
-def _host_colorterm() -> str | None:
-  """Read the host's ``COLORTERM`` for ``$COLORTERM``; empty or unset ⇒ ``None``.
-
-  ⚑ THERE IS NO ``DEFAULT_COLORTERM`` TWIN, and the missing constant is the design.
-  ``TERM`` can fall back because every terminal HAS a type; ``COLORTERM`` is an
-  unstandardized convention whose modern meaning is a CAPABILITY CLAIM — *this
-  display does 24-bit color* — and that is the HOST's claim to make, never ours.
-  So absence has no substitute here: ``None`` is a legitimate answer, and the
-  whole-value caller DROPS the key rather than delivering one
-  (``settings_expand._resolve_whole_value_var``).
-  🛑 AN EMPTY HOST VALUE IS ABSENCE, not a third answer to pass through. Readers
-  of ``COLORTERM`` disagree about ``""`` — some test only for the variable's
-  presence — so emitting one would be the same false claim in another spelling.
-  """
-  return os.environ.get("COLORTERM") or None
-
 
 @dataclass(frozen=True)
 class ResolveCtx:
-  """Context for variable expansion: ``$AGENT``/``$WORKSET``/``~``, ``$XDG_*``, ``$TERM``,
-  ``$COLORTERM``, ``@config.*``.
+  """The host-side resolution context: the environment snapshot and ``~``'s host home.
 
-  ⚑ Frozen protects rebinding, not the dicts — do not mutate *xdg* / *config* in place.
+  ⚑ The VARIABLE namespace is the :class:`~yapyon.environment.Environment` — built ONCE
+  per resolution context by :func:`~kanibako.utils.xdg.build_resolution_env` (ND1).  The
+  Layer-1 ``config.*`` foundation (``{config.*}`` refs) and ``~`` handling are NOT part of
+  that env and travel beside it: *config* feeds the resolver split, *host_home* feeds
+  ``expand_expr``'s ``home`` arm (a leading ``~`` is the host home in host space, the guest
+  home in guest space).  ``~`` is not an env var.
   """
 
-  agent_name: str | None
-  workset_name: str | None
+  env: Environment
   host_home: str
-  xdg: dict[str, str]
   config: Mapping[str, str] = field(default_factory=dict)
-  #: ``$TERM``'s answer, defaulted from the host env (:func:`_host_term`). ⚑ DEFAULTED rather
-  #: than built per call site like *xdg*: ``TERM`` is one process-wide host fact with no
-  #: per-context variation and no map to build, so threading a builder through every ctx
-  #: would buy nothing and would invite the PARTIAL per-context namespace the spec calls a
-  #: bug. A caller that knows better may still override it.
-  term: str = field(default_factory=_host_term)
-  #: ``$COLORTERM``'s answer — a PASSTHROUGH, so ``None`` is a REAL answer meaning the
-  #: host set none and the box must get NO such variable (:func:`_host_colorterm`).
-  #: Defaulted from the host env for the same reason *term* is: one process-wide host
-  #: fact, no map to build, no per-context variation.
-  colorterm: str | None = field(default_factory=_host_colorterm)
 
 
 @dataclass(frozen=True)
@@ -316,15 +255,14 @@ def literal_map(values: Mapping[str, str]) -> dict[str, str]:
   return {key: literal_expr(value) for key, value in values.items()}
 
 
-def is_verbatim_text(path: Sequence[str]) -> bool:
-  """Whether the key at *path* holds TEXT, never an expression: ``agent.<node>.endpoint``.
+def is_endpoint_text(path: Sequence[str]) -> bool:
+  """Whether the key at *path* is ``agent.<node>.endpoint`` — the ``@``-only carve-out.
 
-  Keyspec ``agent.default.endpoint``: verbatim in every settings file and at ``set`` —
-  no ``{key}``-ref, ``{$VAR}``/``~`` expansion or ``\\`` unescape, never refused for its
-  characters.  Its readers: the expander (every resolve), ``config set`` validation,
-  and the persona route, whose other values still enter as :func:`literal_expr`.
-  ⚑ A SINGLE NAMED EXCEPTION, not a key-kind facility: separating literal keys from
-  computed ones is a deferred design, and a second literal key belongs to it.
+  Keyspec ``agent.default.endpoint``: an ``@`` stays literal (``@`` is URL userinfo, never
+  a ref), while every OTHER value-processing rule applies (``{key}``-ref, ``{$NAME}``/``~``
+  expansion, ``{{``/``}}`` collapse, ``\\`` escape) and a dangling or malformed reference is
+  refused as anywhere else.  Its readers: the expander (every resolve), ``config set``
+  validation, and the persona route.
   """
   return len(path) == 3 and path[0] == "agent" and path[2] == "endpoint"
 
@@ -733,6 +671,31 @@ def match_braced(expr: str, i: int) -> tuple[Literal["ref", "var"], str, int] | 
   return kind, m.group(0), m.end() + 1
 
 
+#: The OPT-IN fallback hole (keyspec "References"): ``{__env__("NAME", fallback)}``.
+#: Name and fallback are both quoted; the hole reads the environment non-strictly, so an
+#: unset/not-exposed NAME answers *fallback* instead of refusing.  Built from the SAME name
+#: charset as :data:`_VAR_NAME_RE`, so the two cannot drift.
+_ENV_HOLE_RE = re.compile(
+  rf"__env__\(\s*(?P<q1>['\"])(?P<name>{ENV_VAR_NAME})(?P=q1)\s*,\s*"
+  rf"(?P<q2>['\"])(?P<fallback>.*?)(?P=q2)\s*\)"
+)
+
+
+def match_env_hole(expr: str, i: int) -> tuple[str, str, int] | None:
+  """Parse ``{__env__("NAME", fallback)}`` at *i* → ``(name, fallback, end_index)``.
+
+  ``None`` when no such hole starts there.  ⚑ PRECONDITION: ``expr[i] == "{"``.  The hole
+  is a VARIABLE read (routed as one, never a ``{key}``-ref) — ND2.
+  """
+  m = _ENV_HOLE_RE.match(expr, i + 1)
+  if m is None:
+    return None
+  close = m.end()
+  if close >= len(expr) or expr[close] != "}":
+    return None
+  return m["name"], m["fallback"], close + 1
+
+
 def unquoted_reference_hint(value: object) -> str:
   """The sentence for a map YAML read from an UNQUOTED whole-value reference, else ``""``.
 
@@ -755,16 +718,17 @@ _ESCAPABLE: frozenset[str] = frozenset("\\~")
 # BARE-REF-GUARD: ``@`` and ``$`` are here only for :func:`refuse_bare_reference`.
 _TOKEN_START: frozenset[str] = frozenset("\\{}@$")
 
-#: The variables a value can name (keyspec "References"): :func:`resolve_var` answers
-#: these, and every ``XDG_*`` name (:data:`KNOWN_VAR_PREFIX`).
-KNOWN_VARS: frozenset[str] = frozenset({"AGENT", "WORKSET", "TERM", "COLORTERM"})
-KNOWN_VAR_PREFIX = "XDG_"
+#: The documented variables the BARE-``$NAME`` guard refuses (keyspec "References"): the
+#: kanibako resolution values and the XDG family.  ``COLORTERM`` is NOT one — it left
+#: ``STANDARD_ENV``, so a bare ``$COLORTERM`` is ordinary text (B2/ND6).
+GUARDED_VARS: frozenset[str] = frozenset({"AGENT", "WORKSET", "TERM"})
+GUARDED_VAR_PREFIX = "XDG_"
 
 
-def is_known_var(name: str) -> bool:
-  """Whether *name* is a variable :func:`resolve_var` reads (:data:`KNOWN_VARS`, ``XDG_*``)."""
-  return name in KNOWN_VARS or (
-    name.startswith(KNOWN_VAR_PREFIX) and len(name) > len(KNOWN_VAR_PREFIX)
+def is_guarded_var(name: str) -> bool:
+  """Whether *name* is a documented variable the bare-``$`` guard refuses (B2)."""
+  return name in GUARDED_VARS or (
+    name.startswith(GUARDED_VAR_PREFIX) and len(name) > len(GUARDED_VAR_PREFIX)
   )
 
 
@@ -783,7 +747,7 @@ def bare_reference_at(
   expr: str,
   i: int,
   *,
-  is_var: Callable[[str], bool] = is_known_var,
+  is_var: Callable[[str], bool] = is_guarded_var,
 ) -> tuple[str, str] | None:
   """``(old spelling, braced cure)`` when the ``@`` or ``$`` at *i* starts an old
   reference spelling; else ``None``.
@@ -826,7 +790,7 @@ def refuse_bare_reference(
   expr: str,
   i: int,
   *,
-  is_var: Callable[[str], bool] = is_known_var,
+  is_var: Callable[[str], bool] = is_guarded_var,
 ) -> None:
   """RAISE when the ``@`` or ``$`` at *i* starts an old reference spelling
   (:func:`bare_reference_at`), naming the braced spelling that cures it; else return.
@@ -853,7 +817,7 @@ def starts_bare_reference(expr: str) -> bool:
   return expr[:1] in ("@", "$") and bare_reference_at(expr, 0) is not None
 
 
-ExprTokenKind = Literal["text", "home", "escape", "brace", "ref", "var"]
+ExprTokenKind = Literal["text", "home", "escape", "brace", "ref", "var", "env"]
 
 
 @dataclass(frozen=True)
@@ -862,13 +826,14 @@ class ExprToken:
 
   *value* is the text for ``text``, ``"~"`` for ``home`` (a leading ``~``), the escaped
   character for ``escape``, the brace for ``brace`` (a doubled ``{{``/``}}``), and the
-  NAME for ``ref``/``var``.
+  NAME for ``ref``/``var``/``env``.  *fallback* is the ``env`` hole's non-strict answer.
   """
 
   kind: ExprTokenKind
   value: str
   start: int
   end: int
+  fallback: str | None = None
 
 
 def _brace_refusal(expr: str, i: int) -> ExprSyntaxError:
@@ -883,7 +848,7 @@ def _brace_refusal(expr: str, i: int) -> ExprSyntaxError:
   )
 
 
-def iter_expr_tokens(expr: str) -> Iterator[ExprToken]:
+def iter_expr_tokens(expr: str, *, at_literal: bool = False) -> Iterator[ExprToken]:
   """Tokenize the value *expr*, left to right, refusing what the grammar forbids.
 
   ⚑ THE ONE tokenizer of a value: :func:`expand_expr` and
@@ -894,7 +859,9 @@ def iter_expr_tokens(expr: str) -> Iterator[ExprToken]:
   ``}``; an empty or malformed ``{...}``; a backslash before any character outside
   :data:`_ESCAPABLE`; an old reference spelling (:func:`refuse_bare_reference`).
   ``{{``/``}}`` are literal braces, a leading ``~`` is a ``home`` token, a TRAILING lone
-  backslash is literal text, and ``@`` and ``$`` are text.
+  backslash is literal text, and ``@`` and ``$`` are text.  *at_literal* is the ``@``-only
+  endpoint carve-out (B14): ``@`` is URL userinfo, never a ref, so the bare-``@`` guard is
+  suppressed — a following ``{...}`` still tokenizes normally.
   """
   # BARE-REF-GUARD: a :class:`DataExpr` is code-built data, not user text.
   guard = not isinstance(expr, DataExpr)
@@ -911,7 +878,9 @@ def iter_expr_tokens(expr: str) -> Iterator[ExprToken]:
       continue
     if c in "@$":
       # BARE-REF-GUARD: ``@`` and ``$`` are text once the guard passes them.
-      if guard:
+      # *at_literal* (B14) suppresses ONLY the ``@`` guard: ``@`` is URL userinfo, so
+      # a single ``@`` is literal text; a following ``{...}`` tokenizes normally.
+      if guard and not (at_literal and c == "@"):
         refuse_bare_reference(expr, i)
       i += 1
       continue
@@ -950,12 +919,18 @@ def iter_expr_tokens(expr: str) -> Iterator[ExprToken]:
       elif c == "}":
         raise ExprSyntaxError(f"Unpaired '}}' at: {expr[i:]!r} — write a literal '}}' as '}}}}'.")
       else:
-        braced = match_braced(expr, i)
-        if braced is None:
-          raise _brace_refusal(expr, i)
-        kind, name, end = braced
-        yield ExprToken(kind, name, i, end)
-        i = end
+        env_hole = match_env_hole(expr, i)
+        if env_hole is not None:
+          name, fallback, end = env_hole
+          yield ExprToken("env", name, i, end, fallback=fallback)
+          i = end
+        else:
+          braced = match_braced(expr, i)
+          if braced is None:
+            raise _brace_refusal(expr, i)
+          kind, name, end = braced
+          yield ExprToken(kind, name, i, end)
+          i = end
     start = i
   if start < n:
     yield ExprToken("text", expr[start:], start, n)
@@ -969,16 +944,20 @@ def expand_expr(
   lookup: Callable[[str, tuple[str, ...]], str],
   chain: tuple[str, ...] = (),
   defer_env: bool = False,
+  at_literal: bool = False,
 ) -> str:
   """Expand one path/scalar expression (one bind half) in the named *space*, left to right.
 
   ⚑ A substituted value is a LEAF — never re-scanned, which is what prevents double-expansion.
-  ⚑ ``~`` expands ONLY at position 0; elsewhere it is literal.
-  ⚑ *defer_env* emits the ENVIRONMENT tokens (``~``, ``{$VAR}``) VERBATIM for a LATER resolver
-  in a DIFFERENT environment; ``{key}``-refs (CONFIG) still expand here.
+  ⚑ ``~`` expands ONLY at position 0; elsewhere it is literal.  ``space`` picks which home a
+  leading ``~`` becomes — the HOST's in host space, the GUEST's in guest space — and NOTHING
+  else: ``{$NAME}`` resolves HOST-side in BOTH spaces (spec §2g "host-side everywhere").
+  ⚑ *defer_env* emits the ENVIRONMENT tokens (``~``, ``{$NAME}``) VERBATIM for a LATER resolver
+  (the box-side ``~`` arm); ``{key}``-refs (CONFIG) still expand here.  *at_literal* is the
+  ``@``-only endpoint carve-out (B14): ``@`` is never a ref.
   """
   out: list[str] = []
-  for tok in iter_expr_tokens(expr):
+  for tok in iter_expr_tokens(expr, at_literal=at_literal):
     kind, value = tok.kind, tok.value
     if kind == "text":
       out.append(value)
@@ -994,59 +973,59 @@ def expand_expr(
     elif kind == "brace":
       # ⚑ A literal brace stays DOUBLED under deferral, so the box pass reads it the same way.
       out.append(value * 2 if defer_env else value)
+    elif kind == "env":
+      if defer_env:
+        out.append(expr[tok.start : tok.end])
+      else:
+        resolved = ctx.env.get(value)
+        out.append(resolved if resolved is not None else tok.fallback or "")
     elif kind == "var":
-      out.append(expr[tok.start : tok.end] if defer_env else _resolve_var(value, ctx))
+      if defer_env:
+        out.append(expr[tok.start : tok.end])
+      else:
+        out.append(resolve_env_var(value, ctx.env))
     else:
       out.append(_lookup_ref(value, lookup, chain))
   return "".join(out)
 
 
-def resolve_var(name: str, ctx: ResolveCtx) -> str | _Unset:
-  """Resolve a variable name against the context namespace — THREE-STATE.
+def resolve_env_var(name: str, env: Environment) -> str:
+  """Resolve ``{$NAME}`` host-side; an unset or not-exposed name is REFUSED by name.
 
-  Answers the value, or :data:`UNSET` for the one class of variable whose declared
-  answer can be LEGITIMATE ABSENCE: a PASSTHROUGH of a host signal that has no
-  substitute value (``$COLORTERM``). Every other unresolvable name still RAISES and
-  NAMES ITSELF — :data:`UNSET` is never a way of saying "I could not work this out".
-
-  ⚑ THIS IS THE PRIMITIVE and :func:`_resolve_var` is derived from it, not the other
-  way round. Only a caller that can EXPRESS absence may see the third state, and
-  exactly one can: a WHOLE-VALUE expression, which drops its holder key (spec §0). An
-  embedded token is string substitution and has no way to say "no variable".
+  ⚑ Yapyon's environment answers both states with ``None`` (unset is indistinguishable
+  from not-exposed), so the B11 refusal names the variable and its two causes.  The
+  non-strict spelling is the OPT-IN ``{__env__("NAME", fallback)}`` hole, handled in the
+  token walk, not here.
   """
-  if name == "AGENT":
-    if ctx.agent_name is None:
-      raise SettingsError("Variable {$AGENT} is not set in this context.")
-    return ctx.agent_name
-  if name == "WORKSET":
-    if ctx.workset_name is None:
-      raise SettingsError("Variable {$WORKSET} is not set in this context.")
-    return ctx.workset_name
-  if name == "TERM":
-    # Never refuses and never validates — see :func:`_host_term`.
-    return ctx.term
-  if name == "COLORTERM":
-    # A PASSTHROUGH with NO fallback value: the host's signal, or nothing at all.
-    # ⚑ The asymmetry with ``TERM`` directly above is deliberate — see
-    # :func:`_host_colorterm` for why no literal could stand in here.
-    return ctx.colorterm if ctx.colorterm is not None else UNSET
-  if name.startswith("XDG_"):
-    if name not in ctx.xdg:
-      raise SettingsError(f"Variable {{${name}}} is not set in this context.")
-    return ctx.xdg[name]
-  raise SettingsError(f"Unknown variable: {{${name}}}")
+  value = env.get(name)
+  if value is None:
+    raise SettingsError(
+      f"Variable {{${name}}}: ${name} is not set, or not exposed by this application"
+    )
+  return value
 
 
-def _resolve_var(name: str, ctx: ResolveCtx) -> str:
-  """The EMBEDDED-token answer: :func:`resolve_var` with absence coerced to ``""``.
+def expand_registry_path(value: str) -> str:
+  """Expand ``{$NAME}`` in a stored REGISTRY path — host-side, STANDARD_ENV (B13).
 
-  ⚑ THE SAME RULE THE EMBEDDED ``@``-REF PATH ALREADY KEEPS
-  (``settings_expand._lookup_str``): an absent referent substitutes an empty string,
-  which never deletes the HOST expression's key. ``"c=$COLORTERM"`` on a host with
-  none is ``"c="``, because the key's value is that whole string and it exists.
+  A registry value is a PURE whole-string path: no ``{key}``-refs, no ``~``.  The read
+  runs before any resolution context exists, so it builds the host environment on the
+  spot; a ``{key}``-ref is refused (a registry stores paths, never settings refs).
   """
-  value = resolve_var(name, ctx)
-  return "" if isinstance(value, _Unset) else value
+  from kanibako.utils.xdg import build_resolution_env
+
+  env, allow = build_resolution_env()
+  environment = Environment(env, allow)
+
+  def refuse(name: str, _chain: tuple[str, ...]) -> str:
+    raise SettingsError(f"a registry path cannot carry a '{{{name}}}' key-reference")
+
+  return expand_expr(
+    data_expr(value),  # a stored path is DATA — a literal ``@``/``$`` is not a ref.
+    space="host",
+    ctx=ResolveCtx(env=environment, host_home=environment.get("HOME") or ""),
+    lookup=refuse,
+  )
 
 
 def _lookup_ref(

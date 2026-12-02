@@ -13,6 +13,8 @@ by ``packages/agent-claude/tests/test_target.py`` and ``test_defaults_golden.py`
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import sys
 
 import pytest
@@ -67,9 +69,9 @@ class TestLoadCommonRooting:
     package, filename = declfile(
       "common:\n"
       '  - host_src: "plugins"\n'
-      '    box_dest: "{$GUEST_HOME}/.claude/plugins"\n'
+      '    box_dest: "~/.claude/plugins"\n'
       '  - host_src: "cache"\n'
-      '    box_dest: "{$GUEST_HOME}/.claude/cache"\n'
+      '    box_dest: "~/.claude/cache"\n'
     )
     common_binds = agent_defaults.load_common(package, filename, "claude")
     assert common_binds == {
@@ -87,9 +89,7 @@ class TestLoadCommonRooting:
     independent is what lets an override repoint the SOURCE without moving
     the destination.  (Mutation: build the ref from the ``box_dest`` leaf →
     the source becomes ``…/common/p`` → RED.)"""
-    package, filename = declfile(
-      'common:\n  - host_src: "plugins"\n    box_dest: "{$GUEST_HOME}/.claude/p"\n'
-    )
+    package, filename = declfile('common:\n  - host_src: "plugins"\n    box_dest: "~/.claude/p"\n')
     common_binds = agent_defaults.load_common(package, filename, "claude")
     assert list(common_binds) == ["agent.claude.common"]
     arm = common_binds["agent.claude.common"]
@@ -106,10 +106,7 @@ class TestLoadCommonRooting:
     (Mutation: drop the ``if "key" in entry`` raise → the entry loads and the
     name is silently discarded → RED.)"""
     package, filename = declfile(
-      "common:\n"
-      '  - key: "plugins"\n'
-      '    host_src: "plugins"\n'
-      '    box_dest: "{$GUEST_HOME}/.claude/plugins"\n'
+      'common:\n  - key: "plugins"\n    host_src: "plugins"\n    box_dest: "~/.claude/plugins"\n'
     )
     with pytest.raises(SettingsError) as e:
       agent_defaults.load_common(package, filename, "claude")
@@ -129,9 +126,7 @@ class TestLoadCommonRooting:
 
     (Mutation: drop the prefix test in ``root_relative_source`` → each of
     these gains an ``{meta.agent.*}`` prefix → RED.)"""
-    package, filename = declfile(
-      f'common:\n  - host_src: "{src}"\n    box_dest: "{{$GUEST_HOME}}/.thing"\n'
-    )
+    package, filename = declfile(f'common:\n  - host_src: "{src}"\n    box_dest: "~/.thing"\n')
     common_binds = agent_defaults.load_common(package, filename, "claude")
     assert common_binds["agent.claude.common"]["/home/agent/.thing"][0] == src
 
@@ -140,10 +135,7 @@ class TestLoadCommonRooting:
     way — under dest-keying the dest left the VALUE, so the entry is a
     2-element ``(src, options)`` rather than the retired 3-element form."""
     package, filename = declfile(
-      "common:\n"
-      '  - host_src: "plugins"\n'
-      '    box_dest: "{$GUEST_HOME}/.claude/plugins"\n'
-      '    options: "ro"\n'
+      'common:\n  - host_src: "plugins"\n    box_dest: "~/.claude/plugins"\n    options: "ro"\n'
     )
     common_binds = agent_defaults.load_common(package, filename, "claude")
     assert common_binds["agent.claude.common"] == {
@@ -160,9 +152,7 @@ class TestLoadCommonRooting:
   def test_root_follows_the_declaring_agent(self, declfile):
     """The root is keyed on the DECLARING plugin's own name, so two plugins
     never share a store dir."""
-    package, filename = declfile(
-      'common:\n  - host_src: "leaf"\n    box_dest: "{$GUEST_HOME}/.k"\n'
-    )
+    package, filename = declfile('common:\n  - host_src: "leaf"\n    box_dest: "~/.k"\n')
     got = agent_defaults.load_common(package, filename, "goose")
     assert got["agent.goose.common"]["/home/agent/.k"][0] == (
       "{meta.agent.goose.path}/common/leaf"
@@ -187,13 +177,13 @@ class TestCategoryBindsTakeNoRoot:
       "category_binds:\n"
       '  - category: "bindings.ro"\n'
       '    meta_ref: "some/relative/path"\n'
-      '    box_dest: "{$GUEST_HOME}/.guide"\n'
+      '    box_dest: "~/.guide"\n'
     )
     with pytest.raises(SettingsError) as e:
       agent_defaults.load_category_binds(package, filename, "claude")
     msg = str(e.value)
     assert "agent.claude.bindings.ro" in msg
-    assert "/home/agent/.guide" in msg
+    assert "~/.guide" in msg
     assert "some/relative/path" in msg
     assert filename in msg
 
@@ -204,13 +194,13 @@ class TestCategoryBindsTakeNoRoot:
       "category_binds:\n"
       '  - category: "caches"\n'
       '    meta_ref: "some/relative/path"\n'
-      '    box_dest: "{$GUEST_HOME}/.guide"\n'
+      '    box_dest: "~/.guide"\n'
     )
     with pytest.raises(SettingsError) as e:
       agent_defaults.load_category_binds(package, filename, "claude")
     msg = str(e.value)
     assert "agent.claude.caches" in msg
-    assert "/home/agent/.guide" in msg
+    assert "~/.guide" in msg
     assert "some/relative/path" in msg
     assert filename in msg
 
@@ -235,13 +225,13 @@ class TestCategoryBindsTakeNoRoot:
       "category_binds:\n"
       f'  - category: "{category}"\n'
       '    meta_ref: "rel/src"\n'
-      '    box_dest: "{$GUEST_HOME}/.guide"\n'
+      '    box_dest: "~/.guide"\n'
     )
     with pytest.raises(SettingsError) as e:
       agent_defaults.load_category_binds(package, filename, "claude")
     msg = str(e.value)
     assert ("takes NO root at any scope" in msg) is not abstract, msg
-    entry = f"category_bind 'agent.claude.{category}' entry at '/home/agent/.guide'"
+    entry = f"category_bind 'agent.claude.{category}' entry at '~/.guide'"
     because = (
       (
         f"{category} is rooted only where its declaration supplies the root "
@@ -273,7 +263,7 @@ class TestCategoryBindsTakeNoRoot:
       "category_binds:\n"
       '  - category: "caches"\n'
       f'    meta_ref: "{src}"\n'
-      '    box_dest: "{$GUEST_HOME}/.guide"\n'
+      '    box_dest: "~/.guide"\n'
       "    ro: True\n"
     )
     binds = agent_defaults.load_category_binds(package, filename, "claude")
@@ -285,10 +275,9 @@ class TestCategoryBindsTakeNoRoot:
 class TestOldReferenceSpellingsAreRefusedAtLoad:
   """BARE-REF-GUARD (keyspec "References"): a plugin file that still spells a reference
   the old way is refused when it LOADS, naming the file and the braced cure, rather
-  than loading and failing every launch.  ``GUEST_HOME`` is a known variable in a
-  plugin file, so a bare ``$GUEST_HOME`` is guarded too.
-  (Mutation: drop ``_refuse_bad_source`` or the ``expand_guest_home`` refusal → the
-  file loads → RED.)"""
+  than loading and failing every launch.  ``GUEST_HOME`` is RETIRED (B12), so a bare
+  ``$GUEST_HOME`` is ordinary text, not a guarded variable.
+  (Mutation: drop ``_refuse_bad_source`` → the file loads → RED.)"""
 
   @pytest.mark.parametrize(
     "src, cure",
@@ -300,10 +289,7 @@ class TestOldReferenceSpellingsAreRefusedAtLoad:
   )
   def test_category_bind_meta_ref(self, declfile, src, cure):
     package, filename = declfile(
-      "category_binds:\n"
-      '  - category: "caches"\n'
-      f'    meta_ref: "{src}"\n'
-      '    box_dest: "{$GUEST_HOME}/.guide"\n'
+      f'category_binds:\n  - category: "caches"\n    meta_ref: "{src}"\n    box_dest: "~/.guide"\n'
     )
     with pytest.raises(SettingsError) as e:
       agent_defaults.load_category_binds(package, filename, "claude")
@@ -312,9 +298,7 @@ class TestOldReferenceSpellingsAreRefusedAtLoad:
 
   def test_common_host_src(self, declfile):
     package, filename = declfile(
-      "common:\n"
-      '  - host_src: "@meta.agent.claude.path/common/x"\n'
-      '    box_dest: "{$GUEST_HOME}/.x"\n'
+      'common:\n  - host_src: "@meta.agent.claude.path/common/x"\n    box_dest: "~/.x"\n'
     )
     with pytest.raises(SettingsError) as e:
       agent_defaults.load_common(package, filename, "claude")
@@ -323,7 +307,8 @@ class TestOldReferenceSpellingsAreRefusedAtLoad:
 
   @pytest.mark.parametrize("old", ["$GUEST_HOME", "${GUEST_HOME}"])
   @pytest.mark.parametrize("route", ["category_binds", "common", "env", "descriptor"])
-  def test_bare_guest_home(self, declfile, old, route):
+  def test_bare_guest_home_loads_as_ordinary_text(self, declfile, old, route):
+    # B12: ``{$GUEST_HOME}`` is RETIRED, so a bare ``$GUEST_HOME`` is ordinary text.
     text = {
       "category_binds": (
         'category_binds:\n  - category: "caches"\n    meta_ref: "/abs"\n'
@@ -344,10 +329,7 @@ class TestOldReferenceSpellingsAreRefusedAtLoad:
       "env": lambda: agent_defaults.load_envs(package, filename, "claude"),
       "descriptor": lambda: agent_defaults.load_descriptor(package, filename),
     }[route]
-    with pytest.raises(SettingsError) as e:
-      load()
-    msg = str(e.value)
-    assert filename in msg and "write '{$GUEST_HOME}'" in msg, msg
+    load()  # must not raise — ``$GUEST_HOME`` is no longer a guarded variable.
 
   def test_ordinary_at_and_dollar_still_load(self, declfile):
     """Only an old SPELLING is refused: ``@``/``$`` before a name that is no
@@ -356,7 +338,7 @@ class TestOldReferenceSpellingsAreRefusedAtLoad:
       "category_binds:\n"
       '  - category: "caches"\n'
       '    meta_ref: "/srv/a@b/$HOME"\n'
-      '    box_dest: "{$GUEST_HOME}/.guide"\n'
+      '    box_dest: "~/.guide"\n'
       'env:\n  PROBE_DIR: "$GUEST_HOMEX/bin"\n'
     )
     binds = agent_defaults.load_category_binds(package, filename, "claude")
@@ -389,7 +371,7 @@ class TestCategoryBindsAreDestKeyed:
       "category_binds:\n"
       '  - category: "bindings.ro"\n'
       '    meta_ref: "{system.channelroot}/x"\n'
-      '    box_dest: "{$GUEST_HOME}/.guide"\n'
+      '    box_dest: "~/.guide"\n'
       "    ro: True\n"
     )
     binds = agent_defaults.load_category_binds(package, filename, "claude")
@@ -408,7 +390,7 @@ class TestCategoryBindsAreDestKeyed:
       "category_binds:\n"
       '  - category: "bindings.rw"\n'
       '    meta_ref: "{system.channelroot}/x"\n'
-      '    box_dest: "{$GUEST_HOME}/.rwslot"\n'
+      '    box_dest: "~/.rwslot"\n'
     )
     binds = agent_defaults.load_category_binds(package, filename, "claude")
     assert binds == {
@@ -427,17 +409,17 @@ class TestCategoryBindsAreDestKeyed:
       "category_binds:\n"
       '  - category: "bindings.ro"\n'
       '    meta_ref: "{system.channelroot}/a"\n'
-      '    box_dest: "{$GUEST_HOME}/.a"\n'
+      '    box_dest: "~/.a"\n'
       '  - category: "bindings.ro"\n'
       '    meta_ref: "{system.channelroot}/b"\n'
-      '    box_dest: "{$GUEST_HOME}/.b"\n'
+      '    box_dest: "~/.b"\n'
       "    ro: True\n"
       '  - category: "bindings.rw"\n'
       '    meta_ref: "{system.channelroot}/c"\n'
-      '    box_dest: "{$GUEST_HOME}/.c"\n'
+      '    box_dest: "~/.c"\n'
       '  - category: "caches"\n'
       '    meta_ref: "{system.channelroot}/d"\n'
-      '    box_dest: "{$GUEST_HOME}/.d"\n'
+      '    box_dest: "~/.d"\n'
     )
     binds = agent_defaults.load_category_binds(package, filename, "goose")
     assert binds == {
@@ -493,7 +475,7 @@ class TestCategoryBindsAreDestKeyed:
       '    box_dest: "~/slot"\n'
       '  - category: "bindings.ro"\n'
       '    meta_ref: "{system.channelroot}/second"\n'
-      '    box_dest: "{$GUEST_HOME}/slot/"\n'
+      '    box_dest: "~/slot/"\n'
     )
     with pytest.raises(SettingsError) as e:
       agent_defaults.load_category_binds(package, filename, "claude")
@@ -522,7 +504,7 @@ class TestCategoryBindsAreDestKeyed:
       f'  - category: "{category}"\n'
       '    key: "guide"\n'
       '    meta_ref: "{system.channelroot}/x"\n'
-      '    box_dest: "{$GUEST_HOME}/.guide"\n'
+      '    box_dest: "~/.guide"\n'
     )
     with pytest.raises(SettingsError) as e:
       agent_defaults.load_category_binds(package, filename, "claude")
@@ -549,7 +531,7 @@ class TestCategoryBindsAreDestKeyed:
       "category_binds:\n"
       '  - category: "bindings.ro"\n'
       '    meta_ref: "{system.channelroot}/x"\n'
-      '    box_dest: "{$GUEST_HOME}/.guide"\n'
+      '    box_dest: "~/.guide"\n'
       "    ro: True\n"
     )
     floor = dict(agent_defaults.load_category_binds(package, filename, "claude"))
@@ -670,9 +652,9 @@ class TestLayoutSingleSource:
     token the expansion would have made absolute), so the two are asserted
     against each other rather than against a hand-written expectation.
     """
-    from kanibako.settings.settings_resolve import ResolveCtx, expand_expr
+    from kanibako.settings.settings_resolve import expand_expr
 
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name=None,
       workset_name=None,
       host_home="/home/u",

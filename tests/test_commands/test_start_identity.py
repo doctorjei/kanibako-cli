@@ -1,5 +1,7 @@
 """Disconnected registered identities in focused launch reads, not selector activation."""
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import json
 from dataclasses import replace
 from functools import partial
@@ -15,7 +17,7 @@ from kanibako.plugins.claude import ClaudeTarget
 from kanibako.plugins.goose import GooseTarget
 from kanibako.settings.settings_keyspace import KeyClass, key_class
 from kanibako.settings.settings_keyspace_probe import keyspace_verdict
-from kanibako.settings.settings_resolve import ResolveCtx, SettingsError
+from kanibako.settings.settings_resolve import SettingsError
 from kanibako.settings.agent_config import agent_settings_path
 from kanibako.settings.agent_select import AgentSelection
 from kanibako.settings.config_io import dump_doc
@@ -154,7 +156,7 @@ class TestFocusedRegisteredIdentity:
     deny_agent = partial(key_class, valid_agents=())
     assert _path_key_leaves(path_store) == [("agent.claude.template", "relative")]
     assert _path_key_leaves(path_store, oracle=deny_agent) == []
-    ctx = ResolveCtx(agent_name="claude", workset_name=None, host_home=str(tmp_path), xdg={})
+    ctx = make_resolve_ctx(agent_name="claude", workset_name=None, host_home=str(tmp_path), xdg={})
     _refuse_ambiguous_path_values(
       [(path_store, agent_path, None)], snapshot, ctx=ctx, oracle=deny_agent
     )

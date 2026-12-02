@@ -11,6 +11,8 @@ the workset↔global ``global_sync`` hop.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import os
 import stat
 import threading
@@ -755,9 +757,8 @@ def _real_auth_source(mode: str, *, agent_name: str = "goose"):
     meta_runtime_floor,
     resolve_auth_source,
   )
-  from kanibako.settings.settings_resolve import ResolveCtx
 
-  ctx = ResolveCtx(
+  ctx = make_resolve_ctx(
     agent_name=agent_name,
     workset_name="__STANDALONE__",
     host_home="/host",

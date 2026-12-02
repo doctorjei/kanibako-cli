@@ -13,6 +13,8 @@ became one of three per-dest missing-source policies.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx, host_xdg_map
+
 from pathlib import Path
 
 import pytest
@@ -35,7 +37,7 @@ from tests.support.filenames import SITE_SETTINGS_FILENAME
 
 
 def _ctx() -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name="claude",
     workset_name=None,
     host_home="/home/host",
@@ -93,7 +95,6 @@ class TestExplicitScalarPersonaValues:
   ):
     from kanibako import persona_store
     from kanibako.settings import config_io, settings_launch as sl
-    from kanibako.utils.xdg import host_xdg_map
 
     config_io.dump_doc(std.settings, {"agent": {"default": {"model": "default-image"}}})
     agent = agent_settings_path(std.agents, "claude")
@@ -120,7 +121,7 @@ class TestExplicitScalarPersonaValues:
       inputs.as_kwargs()
       if inputs is not None
       else {
-        "ctx": ResolveCtx(
+        "ctx": make_resolve_ctx(
           agent_name="claude", workset_name=None, host_home=str(Path.home()), xdg=host_xdg_map()
         ),
         "system_path": std.settings,
@@ -2777,7 +2778,7 @@ from kanibako.settings.settings_resolve import SettingsError as _SettingsError  
 def _ctx_with_config(primary_workset: str = "/data/primary_workset") -> ResolveCtx:
   """A ctx carrying the Layer-1 config foundation so {config.primary_workset}
   resolves (mirrors settings_launch.resolve_inputs, #3a)."""
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name="claude",
     workset_name=None,
     host_home="/home/host",

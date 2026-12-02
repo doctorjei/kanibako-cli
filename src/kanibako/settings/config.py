@@ -756,14 +756,45 @@ def system_settings_path() -> Path:
 
   ⚑ Path resolution only, deliberately NOT ``paths.load_std_paths``: that one
   RAISES when no Layer-1 file exists, which a pre-cascade reader may not do to a
-  box that has never been set up.  ⚑ ``spec_default_xdg_map``, not ``host_xdg_map``,
-  so a reader on the detection side creates nothing.
+  box that has never been set up.  ⚑ ``include_runtime_dir=False``, so a reader on
+  the detection side creates nothing.
   ⚑ The returned path need not exist — every reader here treats an absent file as
   "unset", which is exactly what a fresh install is.
   """
   from kanibako.settings.paths import layer1_foundation
 
   return Path(layer1_foundation(user_config_file())["config.settings"])
+
+
+def system_env_allow_from_doc(doc: object, where: Path | None) -> list[str]:
+  """The ``system.env_allow`` NAMES from a loaded settings *doc*; ``[]`` when unset.
+
+  ⚑ The list is NEVER expanded: it defines what expansion may read.  A non-list or a
+  non-string member is refused by name — env-var NAMES only.
+  """
+  system = doc.get("system") if isinstance(doc, dict) else None
+  if not isinstance(system, dict):
+    return []
+  value = system.get("env_allow")
+  if value is None:
+    return []
+  if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+    raise ConfigError(
+      f"system.env_allow in {where} must be a list of env-var NAMES, got {value!r}"
+    )
+  return value
+
+
+def read_system_env_allow(system_path: Path | None) -> list[str]:
+  """The stored ``system.env_allow`` NAMES from the system settings tier; ``[]`` when unset.
+
+  ⚑ *system_path* is the SETTINGS file (``{config.settings}``). ⚑ PRE-CASCADE reader —
+  the resolution context is built BEFORE the snapshot, and ``env_allow`` decides what the
+  snapshot's ``{$NAME}`` may read, so it cannot come from the snapshot itself.
+  """
+  if system_path is None or stat_unless_gone(system_path) is None:
+    return []
+  return system_env_allow_from_doc(load_doc(system_path), system_path)
 
 
 def read_system_agent(system_path: Path | None) -> str | None:
@@ -1191,35 +1222,37 @@ def chain_reaches(
   that is itself a target ends the walk there — its value is not a key's value to follow.
   *stored* answers ``None`` for a name no file holds, and the walk stops.
 
-  ⚑ A TEXT value (:func:`~kanibako.settings.settings_configset.holds_verbatim_text`) has
-  no chain: neither the edited value of a text *key* nor the stored value of a text key a
-  ref names is scanned, so the ``@host`` in ``https://user:key@host/v1`` is no ref.
+  ⚑ An ENDPOINT value scans with ``at_literal`` (B14): ``@`` is URL userinfo there, so
+  the ``@host`` in ``https://user:key@host/v1`` is no ref — but ``{key}``/``{$NAME}``
+  still tokenize and a ref chain is followed as anywhere else.  An endpoint REFERENT is
+  still not followed (its value is a URL, not a path key's reach).
 
   ⚑ A WORKLIST, NOT RECURSION, so a ref chain that loops back on itself terminates on
   the SEEN set.  A self-reference is therefore a chain that reaches itself once.
   """
-  from kanibako.settings.settings_configset import holds_verbatim_text, scan_tokens
+  from kanibako.settings.settings_configset import holds_endpoint_text, scan_tokens
 
-  if not isinstance(value, str) or not value or holds_verbatim_text(key):
+  if not isinstance(value, str) or not value:
     return []
   remaining = set(targets)
   reached: list[str] = []
   seen: set[str] = set()
-  pending = [value]
+  pending: list[tuple[str, bool]] = [(value, holds_endpoint_text(key))]
   while pending and remaining:
     try:
-      refs, _vars = scan_tokens(pending.pop())
+      text, at_literal = pending.pop()
+      refs, _vars = scan_tokens(text, at_literal=at_literal)
     except ValueError:
       continue  # malformed: the value's own door refuses that
     for ref in refs:
       if ref in remaining:
         reached.append(ref)
         remaining.discard(ref)
-      elif ref not in seen and not holds_verbatim_text(ref):
+      elif ref not in seen and not holds_endpoint_text(ref):
         seen.add(ref)
         nxt = stored(ref)
         if isinstance(nxt, str) and nxt:
-          pending.append(nxt)
+          pending.append((nxt, False))
   return reached
 
 

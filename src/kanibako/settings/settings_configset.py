@@ -16,7 +16,7 @@ from typing import Callable, Union
 from kanibako.settings.config_keys import KEY_TYPES, CoercionError, _coerce_value
 from kanibako.settings.settings_resolve import (
   SettingsError,
-  is_verbatim_text,
+  is_endpoint_text,
   iter_expr_tokens,
 )
 
@@ -25,7 +25,7 @@ __all__ = [
   "OK",
   "Error",
   "scan_tokens",
-  "holds_verbatim_text",
+  "holds_endpoint_text",
   "validate_config_set",
   "ResolveProbe",
 ]
@@ -63,20 +63,22 @@ ResolveProbe = Callable[[str, str], "str | None"]
 # ---- Token scan — the resolver's own parse grammar ---- #
 
 
-def scan_tokens(value: str) -> tuple[list[str], list[str]]:
+def scan_tokens(value: str, *, at_literal: bool = False) -> tuple[list[str], list[str]]:
   """Scan *value* for key-reference and variable token NAMES, resolving nothing.
 
   ⚑ THE ONE grammar for a value: the tokens are the expander's own
   (:func:`~kanibako.settings.settings_resolve.iter_expr_tokens`), so this scan
-  and the expansion cannot disagree. Malformed → ``ValueError``.
+  and the expansion cannot disagree. Malformed → ``ValueError``.  *at_literal* is
+  the ``@``-only endpoint carve-out (B14): ``@`` is never a ref, everything else
+  tokenizes normally.
   """
   refs: list[str] = []
   var_names: list[str] = []
   try:
-    for tok in iter_expr_tokens(value):
+    for tok in iter_expr_tokens(value, at_literal=at_literal):
       if tok.kind == "ref":
         refs.append(tok.value)
-      elif tok.kind == "var":
+      elif tok.kind in ("var", "env"):
         var_names.append(tok.value)
   except SettingsError as exc:
     raise ValueError(str(exc)) from None
@@ -86,8 +88,8 @@ def scan_tokens(value: str) -> tuple[list[str], list[str]]:
 # ---- validate_config_set — the B5 set-time validation ---- #
 
 
-def holds_verbatim_text(key: str) -> bool:
-  """Whether the value at the CLI key *key* is TEXT (:func:`is_verbatim_text`).
+def holds_endpoint_text(key: str) -> bool:
+  """Whether the value at the CLI key *key* is the ``@``-only endpoint (:func:`is_endpoint_text`).
 
   Judged at the slot the value is WRITTEN to, so the bare ``endpoint`` is
   ``agent.default.endpoint``; a ``pref.<target>`` request is judged at its target.
@@ -98,7 +100,7 @@ def holds_verbatim_text(key: str) -> bool:
   if key.startswith(f"{PREF_ROOT}."):
     key = key[len(PREF_ROOT) + 1 :]
   slot = _key_slot(key)
-  return is_verbatim_text((*slot[0], slot[1]) if slot is not None else key.split("."))
+  return is_endpoint_text((*slot[0], slot[1]) if slot is not None else key.split("."))
 
 
 def validate_config_set(
@@ -118,25 +120,20 @@ def validate_config_set(
   SHAPE, which a scalar has not; ``endpoint = https://api.anthropic.com`` must pass. Do not
   reintroduce a colon check on this path.
   """
-  # 0. A TEXT key (:func:`holds_verbatim_text`) has no tokens and no upstream chain: steps
-  #    1 and 2 would refuse ``https://user:key@host/v1`` for a ref ``@host`` it does not
-  #    contain.
-  if holds_verbatim_text(key):
-    ref_names: list[str] = []
-    var_names: list[str] = []
-  else:
-    # 1. MALFORMED syntax only, before any snapshot work; it also tells us whether the
-    #    value bears tokens (step 3 needs that). Dangling / unknown / cycle is the E3
-    #    probe's job.
-    try:
-      ref_names, var_names = scan_tokens(value)
-    except ValueError as exc:
-      return Error(f"'{key}': malformed value {value!r}: {exc}")
+  # 1. MALFORMED syntax only, before any snapshot work; it also tells us whether the
+  #    value bears tokens (step 3 needs that). Dangling / unknown / cycle is the E3
+  #    probe's job.  ⚑ The endpoint scans with ``at_literal`` (B14): ``@`` is URL
+  #    userinfo and never a ref, but ``{key}``/``{$NAME}`` still tokenize and a
+  #    dangling or malformed reference is refused as anywhere else.
+  try:
+    ref_names, var_names = scan_tokens(value, at_literal=holds_endpoint_text(key))
+  except ValueError as exc:
+    return Error(f"'{key}': malformed value {value!r}: {exc}")
 
-    # 2. E3 FULL-RESOLUTION check (Q9) — a reason BLOCKS.
-    reason = resolves(key, value)
-    if reason is not None:
-      return Error(f"'{key}': {reason}")
+  # 2. E3 FULL-RESOLUTION check (Q9) — a reason BLOCKS.
+  reason = resolves(key, value)
+  if reason is not None:
+    return Error(f"'{key}': {reason}")
 
   # 3. Typed scalar keys — the H2 check, reusing the registry's coercion. A token-bearing
   #    value has no terminal type until build, so it is NOT type-checked here.

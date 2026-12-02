@@ -8,6 +8,8 @@ block at all) probed the RAW alias, and a 403 on it refused a working box.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 from pathlib import Path
 from unittest import mock
 
@@ -31,9 +33,8 @@ def _table(floor, *, cli_env=None):
   """The pre-flight table, off the PRODUCTION chain (build → category entries)."""
   from kanibako.commands.start import _persona_secret_table
   from kanibako.settings.settings_launch import build_launch_snapshot
-  from kanibako.settings.settings_resolve import ResolveCtx
 
-  ctx = ResolveCtx(
+  ctx = make_resolve_ctx(
     agent_name=NODE,
     workset_name="ws",
     host_home="/home/u",

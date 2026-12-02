@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import argparse
 import re
 from pathlib import Path
@@ -2266,7 +2268,6 @@ class TestRunReauth:
     from kanibako.plugins.claude import ClaudeTarget
     from kanibako.settings import config_io, settings_launch
     from kanibako.settings.agent_select import AgentSelection
-    from kanibako.settings.settings_resolve import ResolveCtx
     from kanibako.targets import credsync
     from kanibako.targets.base import Cadence
 
@@ -2299,7 +2300,7 @@ class TestRunReauth:
       )
     inputs = settings_launch.LaunchInputs(
       subject=settings_launch.ResolveSubject.BOX,
-      ctx=ResolveCtx(node, None, str(tmp_path / "host"), {}),
+      ctx=make_resolve_ctx(node, None, str(tmp_path / "host"), {}),
       system_path=None,
       system_floor={},
       meta_runtime={},

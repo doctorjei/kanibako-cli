@@ -180,6 +180,7 @@ DECLARED_SYSTEM_LEAVES: Final[frozenset[str]] = frozenset(
     "runtime",
     "agent",
     "setup_completed",
+    "env_allow",
   }
 )
 

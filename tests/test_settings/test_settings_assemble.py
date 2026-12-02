@@ -16,6 +16,8 @@ SAME scoped keyspace as every other file (no synthetic ``base:`` wrapper).
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 from pathlib import Path
 
 import pytest
@@ -2070,12 +2072,11 @@ def _read(purpose_name: str, **paths: Path):
 def _launch(**paths: Path):
   """One real launch resolve, the seam stage (h) actually runs on for RESOLVE."""
   from kanibako.settings.settings_launch import build_launch_snapshot
-  from kanibako.settings.settings_resolve import ResolveCtx
 
   return build_launch_snapshot(
     agent_name="claude",
     valid_agents=("claude",),
-    ctx=ResolveCtx(
+    ctx=make_resolve_ctx(
       agent_name="claude",
       workset_name=None,
       host_home="/home/host",
@@ -2395,13 +2396,12 @@ def _k4_snapshot(
 ) -> KeyStore:
   """A launch snapshot over a written agent file."""
   from kanibako.settings.settings_launch import build_launch_snapshot
-  from kanibako.settings.settings_resolve import ResolveCtx
 
   agent_path = _write(tmp_path / "agent.yaml", agent_doc)
   system_path = _write(tmp_path / "system.yaml", system) if system is not None else None
   return build_launch_snapshot(
     agent_name=agent,
-    ctx=ResolveCtx(
+    ctx=make_resolve_ctx(
       agent_name=agent,
       workset_name=None,
       host_home="/home/host",

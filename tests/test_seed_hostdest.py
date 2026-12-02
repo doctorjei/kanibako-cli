@@ -50,6 +50,8 @@ Host-side only; no podman.  The physical mount is the e2e's job.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import dataclasses
 import inspect
 import logging
@@ -66,7 +68,7 @@ from kanibako.settings.settings_resolve import GUEST_HOME, ResolveCtx
 
 
 def _ctx() -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name="claude",
     workset_name=None,
     host_home="/home/host",

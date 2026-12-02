@@ -78,6 +78,7 @@ from kanibako.errors import (
   WorksetError,
 )
 from kanibako.settings.agent_config import ambiguous_path_value_error, is_unambiguous_path_value
+from yapyon.environment import Environment  # type: ignore[import-untyped]
 from kanibako.settings.settings_resolve import (
   LevelView,
   ResolveCtx,
@@ -93,8 +94,8 @@ from kanibako.project.names import resolve_name, resolve_qualified_name
 from kanibako.launch.box_identity import Designation, box_name_reason, classify_designation
 from kanibako.utils import short_hash
 from kanibako.utils.xdg import (
+  build_resolution_env,
   default_data_home,
-  host_xdg_map,
   spec_default_xdg_map,
   user_config_home,
   xdg,
@@ -668,17 +669,16 @@ def resolve_config_paths(
   *,
   data_home: Path,
   home: Path,
-  xdg_vars: Mapping[str, str] | None = None,
+  include_runtime_dir: bool = True,
 ) -> dict[str, str]:
   """Resolve the Layer-1 CONFIG-key foundation to concrete host paths (flat by design).
 
-  ⚑ *xdg_vars*, when given, REPLACES the live :func:`host_xdg_map` build — the seam
-  :func:`resolve_data_path` uses to resolve ``config.data`` without touching
-  ``XDG_RUNTIME_DIR`` (whose fallback can mkdir; see :func:`spec_default_xdg_map`).
-  Every other caller leaves it unset and gets today's exact ``host_xdg_map(data_home)``.
+  ⚑ *include_runtime_dir* off is the seam :func:`resolve_data_path` uses to resolve
+  ``config.data`` without touching ``XDG_RUNTIME_DIR`` (whose fallback can mkdir).  Layer-1
+  expands against ``STANDARD_ENV`` ONLY (ND4): ``system.env_allow`` is Layer-2.
   """
-  xdg_vars = dict(xdg_vars) if xdg_vars is not None else host_xdg_map(data_home)
-  ctx = ResolveCtx(agent_name=None, workset_name=None, host_home=str(home), xdg=xdg_vars)
+  env, allow = build_resolution_env(data_home=data_home, include_runtime_dir=include_runtime_dir)
+  ctx = ResolveCtx(env=Environment(env, allow), host_home=str(home))
   levels = [LevelView("config", values=dict(set_values), defaults=CONFIG_PATH_DEFAULTS)]
 
   def lookup(ref: str, chain: tuple[str, ...]) -> str:
@@ -703,17 +703,17 @@ def _resolve_system_path_keys(
   *,
   data_home: Path,
   home: Path,
-  xdg_vars: Mapping[str, str],
+  include_runtime_dir: bool = True,
+  extra_allow: Iterable[str] = (),
 ) -> tuple[dict[str, str], dict[str, Path]]:
   """Resolve *keys* of the Layer-2 ``system.*`` table over the Layer-1 foundation.
 
   Returns the Layer-1 resolve and the requested Layer-2 paths, as ``(config, resolved)``.
 
   ⚑ SPLIT OUT FOR THE CALLER THAT MUST CREATE NOTHING.  :func:`resolve_system_paths` is
-  the whole-table caller and builds :func:`host_xdg_map`; :func:`resolve_state_path`
-  needs one key and passes :func:`spec_default_xdg_map`, which never resolves
-  ``XDG_RUNTIME_DIR`` (whose fallback can mkdir and warn).  The *xdg_vars* argument is
-  what lets the two share this resolve instead of keeping a copy each.
+  the whole-table caller; :func:`resolve_state_path` needs one key and passes
+  ``include_runtime_dir=False`` (``XDG_RUNTIME_DIR``'s fallback can mkdir and warn).
+  Layer-2 expands against ``STANDARD_ENV ∪ system.env_allow`` (*extra_allow*).
   ⚑ *keys* narrows what is RETURNED, not what is REACHABLE: the ``{key}``-ref lookup below
   still sees the whole table, so a stored ``{system.<other>}`` resolves for a one-key
   caller exactly as it does for the full pass.
@@ -725,11 +725,14 @@ def _resolve_system_path_keys(
   system_set = {k: v for k, v in set_values.items() if k.startswith("system.")}
 
   # Layer 1: resolve the config-key foundation first (chicken-and-egg).
-  config = resolve_config_paths(config_set, data_home=data_home, home=home, xdg_vars=xdg_vars)
-
-  ctx = ResolveCtx(
-    agent_name=None, workset_name=None, host_home=str(home), xdg=dict(xdg_vars), config=config
+  config = resolve_config_paths(
+    config_set, data_home=data_home, home=home, include_runtime_dir=include_runtime_dir
   )
+
+  env, allow = build_resolution_env(
+    data_home=data_home, include_runtime_dir=include_runtime_dir, extra_allow=extra_allow
+  )
+  ctx = ResolveCtx(env=Environment(env, allow), host_home=str(home), config=config)
   levels = [LevelView("system", values=system_set, defaults=SYSTEM_PATH_DEFAULTS)]
 
   # ⚑ §0's EMBEDDED-REF RULE, made EXPRESSIBLE in a ``-> str`` lookup.
@@ -819,12 +822,14 @@ def _resolve_system_tier(
   *,
   data_home: Path,
   home: Path,
+  extra_allow: Iterable[str] = (),
   system_refusal: str | None = None,
 ) -> tuple[dict[str, Path], EarlySystem]:
   """Resolve the whole path tier AND build the early-system record from the SAME inputs.
 
   The single implementation; :func:`resolve_system_paths` and :func:`load_system_tier` are
-  its two projections.  *system_refusal* is the text tolerance dropped upstream
+  its two projections.  *extra_allow* is ``system.env_allow`` for the Layer-2 resolve.
+  *system_refusal* is the text tolerance dropped upstream
   (:func:`_path_tier_set_values`); a direct caller passes none, because no tolerance ran.
   """
   config, resolved = _resolve_system_path_keys(
@@ -832,7 +837,7 @@ def _resolve_system_tier(
     SYSTEM_PATH_DEFAULTS,
     data_home=data_home,
     home=home,
-    xdg_vars=host_xdg_map(data_home),
+    extra_allow=extra_allow,
   )
   # Layer 1 foundation paths are surfaced under their ``config.*`` keys.
   for key, val in config.items():
@@ -902,8 +907,8 @@ def host_config_map(std: StandardPaths) -> dict[str, str]:
   The Layer-1 CONFIG-key foundation projected BACK onto its own dotted key names, so
   a stored ``{config.*}`` source resolves at launch; each value is the resolved path as a
   :func:`~kanibako.settings.settings_resolve.literal_expr`.  The Layer-1 twin of
-  :func:`system_path_floor`, and the ``config=`` twin of :func:`host_xdg_map` — a host
-  ctx is built from those two and nothing else.
+  :func:`system_path_floor`, and the ``config=`` half of a host ctx
+  (:func:`~kanibako.utils.xdg.build_resolution_env` builds the ``env`` half).
 
   ⚑⚑ DERIVED FROM :data:`CONFIG_PATH_DEFAULTS`, WHICH IS WHY THIS EXISTS.  The map was
   written out inline in ``settings/agent_select.launch_resolve_ctx`` and again in
@@ -1043,7 +1048,7 @@ def layer1_foundation(
     layer1_set_values(user_config_path),
     data_home=dh,
     home=Path.home(),
-    xdg_vars=host_xdg_map(dh) if runtime_dir else spec_default_xdg_map(dh),
+    include_runtime_dir=runtime_dir,
   )
 
 
@@ -1052,16 +1057,17 @@ def _path_tier_set_values(
   *,
   data_home: Path,
   home: Path,
-  xdg_vars: Mapping[str, str],
+  include_runtime_dir: bool = True,
   tolerate_bad_settings: bool = False,
-) -> tuple[dict[str, str | None], str | None]:
-  """The path tier's merged SET-VALUES, and the text of a dropped ``system:`` refusal.
+) -> tuple[dict[str, str | None], str | None, list[str]]:
+  """The path tier's merged SET-VALUES, a dropped ``system:`` refusal, and ``env_allow``.
 
-  Returns ``(set_values, system_refusal)``.  The set-values carry the Layer-1 ``config.*``
-  base, the Layer-2 ``system.*`` path tier, AND the early ``workset.*`` tier — the early keys
-  ride in the SAME mapping so :func:`resolve_system_paths` needs no extra parameter and no
-  second read of the settings file.  ``system_refusal`` is the text of a ``system:``-table
-  refusal that tolerance dropped, else ``None``.
+  Returns ``(set_values, system_refusal, env_allow)``.  The set-values carry the Layer-1
+  ``config.*`` base, the Layer-2 ``system.*`` path tier, AND the early ``workset.*`` tier —
+  the early keys ride in the SAME mapping so :func:`resolve_system_paths` needs no extra
+  parameter and no second read of the settings file.  ``system_refusal`` is the text of a
+  ``system:``-table refusal that tolerance dropped, else ``None``.  ``env_allow`` is the
+  ``system.env_allow`` of the same document — read from the ONE open, never re-read.
 
   ⚑⚑ THE SETTINGS FILE IS THE TOP LAYER, AND IT IS THE WHOLE POINT OF THE THIRD
   ``update`` BELOW.  ``system.{template,canon,runtime,cache,backup,channelroot}`` and
@@ -1076,8 +1082,8 @@ def _path_tier_set_values(
   can be opened.  The second pass is the caller's own, over the values returned here;
   :func:`resolve_config_paths` is a pure dict resolve over set-values already in hand, so
   it reopens nothing.
-  ⚑ *xdg_vars* is the caller's map, passed straight to that first resolve — the seam
-  :func:`resolve_state_path` needs to stay free of the ``XDG_RUNTIME_DIR`` fallback.
+  ⚑ *include_runtime_dir* off is the seam :func:`resolve_state_path` needs to stay free
+  of the ``XDG_RUNTIME_DIR`` fallback.
 
   ⚑ FILTERED TO :data:`SYSTEM_PATH_DEFAULTS` (P13 — derived from the table, never a list
   here).  The settings file's ``system:`` table also holds ``system.agent``, the
@@ -1109,12 +1115,14 @@ def _path_tier_set_values(
       :class:`~kanibako.settings.workset_dirkeys.EarlySystem` rather than vanish.
   """
   # ⚑ Lazy imports to avoid a config <-> paths import cycle at module load — do not hoist.
-  from kanibako.settings.config import system_table_set_values
+  from kanibako.settings.config import system_env_allow_from_doc, system_table_set_values
   from kanibako.settings.config_io import load_doc
   from kanibako.settings.workset_dirkeys import early_tier
 
   layer1 = layer1_set_values(user_config_path)
-  config = resolve_config_paths(layer1, data_home=data_home, home=home, xdg_vars=xdg_vars)
+  config = resolve_config_paths(
+    layer1, data_home=data_home, home=home, include_runtime_dir=include_runtime_dir
+  )
   settings_path = Path(config["config.settings"])
   # ⚑ The merged mapping widens to ``str | None`` because the EARLY tier carries a present
   # null as ``None``.  Layer 1 never holds one, so it stays ``str`` on its own.
@@ -1129,8 +1137,9 @@ def _path_tier_set_values(
     # ARM 1 — the document does not load.  Nothing here is readable.
     if not tolerate_bad_settings:
       raise
-    return merged, None
+    return merged, None, []
 
+  env_allow = system_env_allow_from_doc(doc, settings_path)
   tier = early_tier(doc, where=settings_path)
   try:
     stored = system_table_set_values(settings_path, doc)
@@ -1139,11 +1148,11 @@ def _path_tier_set_values(
     if not tolerate_bad_settings:
       raise
     merged.update(tier)
-    return merged, str(exc)
+    return merged, str(exc), env_allow
 
   merged.update({k: v for k, v in stored.items() if k in SYSTEM_PATH_DEFAULTS})
   merged.update(tier)
-  return merged, None
+  return merged, None, env_allow
 
 
 def load_system_tier(
@@ -1158,14 +1167,15 @@ def load_system_tier(
   THE ONE loader.  :func:`load_system_config` is this projected to the resolved tier, so the
   two can never disagree about what the files said.
   """
-  raw, system_refusal = _path_tier_set_values(
+  raw, system_refusal, env_allow = _path_tier_set_values(
     user_config_path,
     data_home=data_home,
     home=home,
-    xdg_vars=host_xdg_map(data_home),
     tolerate_bad_settings=tolerate_bad_settings,
   )
-  return _resolve_system_tier(raw, data_home=data_home, home=home, system_refusal=system_refusal)
+  return _resolve_system_tier(
+    raw, data_home=data_home, home=home, extra_allow=env_allow, system_refusal=system_refusal
+  )
 
 
 def load_system_config(
@@ -1197,12 +1207,12 @@ def resolve_data_path(*, config_home: Path | None = None, data_home: Path | None
   ``data_home / KANIBAKO_PATH``, matching ``CONFIG_PATH_DEFAULTS["config.data"]``'s own
   default. An absent/unreadable config is exactly what every caller computed when the leaf
   was hardcoded, so this can never be worse; a readable config makes it strictly better.
-  ⚑ Builds its own xdg map (:func:`spec_default_xdg_map` — data/config/state/cache,
-  deliberately NOT ``host_xdg_map``) rather than the full Layer-1 resolve's usual map: resolving
-  ``XDG_RUNTIME_DIR`` can mkdir a fallback dir when unset, and this function must create
-  nothing. The one case that misses: a hand-edited config expression referencing
-  ``{$XDG_RUNTIME_DIR}`` (no shipped default does) degrades to the default rather than
-  resolving it — an acceptable trade for staying total and side-effect-free.
+  ⚑ Resolves with ``include_runtime_dir=False`` (:func:`spec_default_xdg_map` —
+  data/config/state/cache): resolving ``XDG_RUNTIME_DIR`` can mkdir a fallback dir when
+  unset, and this function must create nothing. The one case that misses: a hand-edited
+  config expression referencing ``{$XDG_RUNTIME_DIR}`` (no shipped default does) degrades
+  to the default rather than resolving it — an acceptable trade for staying total and
+  side-effect-free.
   """
   ch = config_home if config_home is not None else user_config_home()
   dh = data_home if data_home is not None else default_data_home()
@@ -1253,25 +1263,29 @@ def resolve_state_path(*, config_home: Path | None = None, data_home: Path | Non
   ⚑ TOTAL: any failure to read or resolve — either file absent, unreadable or malformed,
   or a stored expression that fails to resolve — degrades to ``$XDG_STATE_HOME`` joined to
   ``KANIBAKO_PATH``, matching ``SYSTEM_PATH_DEFAULTS["system.state"]``'s own default.
-  ⚑ Side-effect-free by :func:`resolve_data_path`'s route, for the same reason: the
-  ``xdg`` map is :func:`spec_default_xdg_map`, which never resolves ``XDG_RUNTIME_DIR``
-  (whose fallback can mkdir a directory and warn).  ONE case misses because of it — a
+  ⚑ Side-effect-free by :func:`resolve_data_path`'s route, for the same reason:
+  ``include_runtime_dir=False`` never resolves ``XDG_RUNTIME_DIR`` (whose fallback can
+  mkdir a directory and warn).  ONE case misses because of it — a
   ``system.state`` a user stored as an expression over ``{$XDG_RUNTIME_DIR}`` degrades to
   the default instead of resolving — the same trade, made the same way.
   """
   ch = config_home if config_home is not None else user_config_home()
   dh = data_home if data_home is not None else default_data_home()
-  xdg_vars = spec_default_xdg_map(dh)
   try:
-    raw, _system_refusal = _path_tier_set_values(
-      config_file_path(ch), data_home=dh, home=Path.home(), xdg_vars=xdg_vars
+    raw, _system_refusal, env_allow = _path_tier_set_values(
+      config_file_path(ch), data_home=dh, home=Path.home(), include_runtime_dir=False
     )
     _, resolved = _resolve_system_path_keys(
-      raw, ("system.state",), data_home=dh, home=Path.home(), xdg_vars=xdg_vars
+      raw,
+      ("system.state",),
+      data_home=dh,
+      home=Path.home(),
+      include_runtime_dir=False,
+      extra_allow=env_allow,
     )
     return resolved["system.state"]
   except Exception:
-    return Path(xdg_vars[XDG_STATE_HOME]) / KANIBAKO_PATH
+    return Path(spec_default_xdg_map(dh)[XDG_STATE_HOME]) / KANIBAKO_PATH
 
 
 def resolve_cache_path(*, config_home: Path | None = None, data_home: Path | None = None) -> Path:
@@ -1292,22 +1306,25 @@ def resolve_cache_path(*, config_home: Path | None = None, data_home: Path | Non
   ⚑ TOTAL: any failure to read or resolve degrades to ``$XDG_CACHE_HOME`` joined
   to ``KANIBAKO_PATH``, matching ``SYSTEM_PATH_DEFAULTS["system.cache"]``'s own
   default. Side-effect-free by :func:`resolve_data_path`'s route, for the same
-  reason (the ``xdg`` map is :func:`spec_default_xdg_map`, which never resolves
-  ``XDG_RUNTIME_DIR``).
+  reason (``include_runtime_dir=False`` never resolves ``XDG_RUNTIME_DIR``).
   """
   ch = config_home if config_home is not None else user_config_home()
   dh = data_home if data_home is not None else default_data_home()
-  xdg_vars = spec_default_xdg_map(dh)
   try:
-    raw, _system_refusal = _path_tier_set_values(
-      config_file_path(ch), data_home=dh, home=Path.home(), xdg_vars=xdg_vars
+    raw, _system_refusal, env_allow = _path_tier_set_values(
+      config_file_path(ch), data_home=dh, home=Path.home(), include_runtime_dir=False
     )
     _, resolved = _resolve_system_path_keys(
-      raw, ("system.cache",), data_home=dh, home=Path.home(), xdg_vars=xdg_vars
+      raw,
+      ("system.cache",),
+      data_home=dh,
+      home=Path.home(),
+      include_runtime_dir=False,
+      extra_allow=env_allow,
     )
     return resolved["system.cache"]
   except Exception:
-    return Path(xdg_vars[XDG_CACHE_HOME]) / KANIBAKO_PATH
+    return Path(spec_default_xdg_map(dh)[XDG_CACHE_HOME]) / KANIBAKO_PATH
 
 
 def load_std_paths(

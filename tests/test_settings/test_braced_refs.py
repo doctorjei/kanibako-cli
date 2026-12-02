@@ -7,7 +7,8 @@ spellings are refused for one release (``test_bare_reference_guard``).
 
 from __future__ import annotations
 
-import re
+from tests.support.resolve_ctx import make_resolve_ctx
+
 
 import pytest
 
@@ -15,11 +16,9 @@ from kanibako.settings.agent_config import is_self_resolving, is_unambiguous_pat
 from kanibako.settings.settings_configset import scan_tokens
 from kanibako.settings.settings_expand import _is_whole_value_ref, _is_whole_value_var
 from kanibako.settings.settings_resolve import (
-  GUEST_HOME,
   ResolveCtx,
   SettingsError,
   expand_expr,
-  expand_guest_home,
   literal_expr,
   match_braced,
   normalize_bind_dest,
@@ -29,7 +28,7 @@ _KEYS = {"a.b": "AB", "c": "C"}
 
 
 def _ctx() -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name="claude",
     workset_name="ws",
     host_home="/h",
@@ -163,12 +162,6 @@ def test_is_self_resolving_reads_the_braced_form(src, expected) -> None:
 )
 def test_is_unambiguous_path_value_reads_the_braced_form(value, expected) -> None:
   assert is_unambiguous_path_value(value) is expected
-
-
-def test_expand_guest_home_takes_the_braced_token() -> None:
-  assert expand_guest_home("{$GUEST_HOME}/.config") == GUEST_HOME + "/.config"
-  with pytest.raises(SettingsError, match=re.escape("write '{$GUEST_HOME}'")):
-    expand_guest_home("$GUEST_HOME/.config")
 
 
 def test_normalize_bind_dest_carries_a_braced_reference_verbatim() -> None:

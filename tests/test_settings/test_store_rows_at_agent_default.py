@@ -8,6 +8,8 @@ so a user's ``agent.default`` value never reached a true agent.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,7 +21,6 @@ from kanibako.settings.paths import BoxMode
 from kanibako.settings.settings_keyspace import key_validity
 from kanibako.settings.settings_launch import build_launch_snapshot, snapshot_leaf
 from kanibako.settings.settings_prefs import AgentNames
-from kanibako.settings.settings_resolve import ResolveCtx
 
 _AGENTS = AgentNames({"claude"}, leaf_map={"claude": frozenset()})
 
@@ -29,7 +30,7 @@ def _snap(tmp_path: Path, system: dict, floor: dict):
   dump_doc(sys_p, system)
   return build_launch_snapshot(
     agent_name="claude",
-    ctx=ResolveCtx(
+    ctx=make_resolve_ctx(
       agent_name="claude",
       workset_name=None,
       host_home="/home/host",

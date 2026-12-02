@@ -1341,11 +1341,9 @@ def agent_tier_defaults(node: str) -> dict[str, str]:
   (`classify_spec_cell`), so the drop cannot hide one -- a producer that blanks a
   STATED row still reds as "declared, produced by nothing".
 
-  ⚑ ``{$GUEST_HOME}`` IS FOLDED BACK TO ``~``. The loader expands it to the guest
-  constant (§2a: the guest-home literal lives in one place), so the stored value
-  is the in-box path while the spec writes the ``~`` form. The fold is the
-  INVERSE of ``settings_resolve.expand_guest_home``; without it every
-  ``env.KANIBAKO_DIRECTIVE_FINAL`` row would disagree with a spec that is right.
+  ⚑ ``{$GUEST_HOME}`` IS FOLDED BACK TO ``~``. The defaults write the ``~`` form
+  (B12), so any stored ``{$GUEST_HOME}`` spelling is the retired one; the fold keeps
+  a legacy ``env.KANIBAKO_DIRECTIVE_FINAL`` row agreeing with the spec's ``~``.
   """
   from kanibako.settings.settings_resolve import GUEST_HOME
 

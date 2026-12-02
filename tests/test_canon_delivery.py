@@ -29,6 +29,8 @@ enumeration) in R1, and is REWRITTEN here for the sibling set.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import logging
 import os
 from pathlib import Path
@@ -99,7 +101,7 @@ _CHARTER_AGENT_DEST = f"{GUEST_HOME}/canon/charter/agent"
 
 
 def _ctx() -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name="claude",
     workset_name=None,
     host_home="/home/host",

@@ -330,22 +330,20 @@ def early_system(
 
 
 def _host_ctx() -> ResolveCtx:
-  """The host-side expansion namespace for a pre-snapshot resolve — ``~`` and ``{$XDG_*}``.
+  """The host-side expansion namespace for a pre-snapshot resolve — ``~`` and ``{$NAME}``.
 
-  ⚑ ``spec_default_xdg_map`` and NOT ``host_xdg_map``: this runs inside the ancestor
-  WALK, on directories that may not be worksets at all, and ``host_xdg_map`` adds
-  ``XDG_RUNTIME_DIR``, whose fallback can mkdir a directory and warn.  Detection must
-  not have side effects.  ``{$AGENT}`` / ``{$WORKSET}`` are deliberately unset — neither
-  is known before the snapshot, so both refuse rather than resolve to a guess.
+  ⚑ ``include_runtime_dir=False``: this runs inside the ancestor WALK, on directories
+  that may not be worksets at all, and ``XDG_RUNTIME_DIR``'s fallback can mkdir a
+  directory and warn.  Detection must not have side effects.  ``{$AGENT}`` /
+  ``{$WORKSET}`` are deliberately unset — neither is known before the snapshot, so both
+  refuse rather than resolve to a guess.
   """
-  from kanibako.utils.xdg import spec_default_xdg_map
+  from yapyon.environment import Environment  # type: ignore[import-untyped]
 
-  return ResolveCtx(
-    agent_name=None,
-    workset_name=None,
-    host_home=str(Path.home()),
-    xdg=spec_default_xdg_map(None),
-  )
+  from kanibako.utils.xdg import build_resolution_env
+
+  env, allow = build_resolution_env(include_runtime_dir=False)
+  return ResolveCtx(env=Environment(env, allow), host_home=str(Path.home()))
 
 
 def resolve_workset_dir_key(

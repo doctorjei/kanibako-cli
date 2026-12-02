@@ -17,6 +17,8 @@ An ABSENT key is unchanged throughout: its declared default answers.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import dataclasses
 from unittest.mock import patch
 
@@ -38,7 +40,6 @@ from kanibako.settings import core_defaults
 from kanibako.settings.config_io import dump_doc
 from kanibako.settings.settings_cli_level import build_cli_level
 from kanibako.settings.settings_launch import build_launch_snapshot
-from kanibako.settings.settings_resolve import ResolveCtx
 from kanibako.targets.base import descriptor_floor
 from tests.test_commands.test_start import _focused, _focused_box
 
@@ -190,7 +191,7 @@ def _snapshot(system_file, cli_level=None):
   """claude's launch snapshot over its REAL floors, with *cli_level* on top."""
   return build_launch_snapshot(
     agent_name="claude",
-    ctx=ResolveCtx(
+    ctx=make_resolve_ctx(
       agent_name="claude",
       workset_name=None,
       host_home="/home/host",

@@ -15,6 +15,8 @@ predicate splits on commas rather than searching.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import pytest
 
 from kanibako.settings.settings_categories import is_read_only
@@ -75,7 +77,6 @@ def test_an_explicitly_empty_options_entry_does_NOT_take_the_category_default(
     build_launch_snapshot,
     snapshot_category_entries,
   )
-  from kanibako.settings.settings_resolve import ResolveCtx
 
   sock = tmp_path / "helper.sock"
   sock.touch()  # the producer gates each entry on ``.exists()``
@@ -83,7 +84,7 @@ def test_an_explicitly_empty_options_entry_does_NOT_take_the_category_default(
   log.touch()
   budget = tmp_path / "spawn.yaml"
   budget.touch()
-  ctx = ResolveCtx(
+  ctx = make_resolve_ctx(
     agent_name="claude",
     workset_name=None,
     host_home=str(tmp_path),
@@ -145,7 +146,6 @@ def test_the_category_default_reaches_the_COLLAPSED_route_intact(tmp_path):
   from kanibako.settings.keystore import KeyStore
   from kanibako.settings.settings_assemble import parse_bind_map
   from kanibako.settings.settings_launch import snapshot_category_entries
-  from kanibako.settings.settings_resolve import ResolveCtx
   from kanibako.settings.store_collapse import HOME_DEST, collapse_store_shapes
   from kanibako.settings.store_shape import build_store_shape_set
 
@@ -169,7 +169,7 @@ def test_the_category_default_reaches_the_COLLAPSED_route_intact(tmp_path):
   box["bindings"] = bindings
   snap["box"] = box
 
-  ctx = ResolveCtx(
+  ctx = make_resolve_ctx(
     agent_name="claude",
     workset_name=None,
     host_home=str(tmp_path),

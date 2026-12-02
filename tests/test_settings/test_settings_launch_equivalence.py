@@ -33,6 +33,8 @@ WHAT SURVIVES HERE, all of it independent of that oracle:
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import pytest
 
 from kanibako.settings import config_io
@@ -44,7 +46,7 @@ from kanibako.settings.settings_resolve import ResolveCtx
 
 
 def _ctx(agent: str, workset: str | None) -> ResolveCtx:
-  return ResolveCtx(
+  return make_resolve_ctx(
     agent_name=agent,
     workset_name=workset,
     host_home="/home/host",

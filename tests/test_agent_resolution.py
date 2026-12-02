@@ -15,6 +15,8 @@ at every count, which is the property the rule's deletion has to hold.
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import pytest
 
 from kanibako.settings.config import (
@@ -424,10 +426,9 @@ def _two_pass_behavior(tmp_path, *, agent_self, box_path=None):
     build_launch_snapshot,
     effective_behavior,
   )
-  from kanibako.settings.settings_resolve import ResolveCtx
 
   name = resolve_agent(explicit_agent="claude", requested=None)
-  ctx = ResolveCtx(
+  ctx = make_resolve_ctx(
     agent_name=name,
     workset_name=None,
     host_home="/home/agent",

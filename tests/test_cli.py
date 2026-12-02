@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx
+
 import argparse
 import logging
 import re
@@ -2042,7 +2044,6 @@ class TestTemplateStalenessRetired:
       build_launch_snapshot,
       snapshot_category_entries,
     )
-    from kanibako.settings.settings_resolve import ResolveCtx
     from kanibako.settings.store_collapse import collapse_env
 
     _ensure_initialized()
@@ -2050,7 +2051,7 @@ class TestTemplateStalenessRetired:
     std = load_std_paths(load_config(cf))
 
     monkeypatch.setenv("COLORTERM", "24bit")
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name="claude",
       workset_name=None,
       host_home=str(tmp_home),
@@ -2106,7 +2107,6 @@ class TestTemplateStalenessRetired:
       build_launch_snapshot,
       snapshot_category_entries,
     )
-    from kanibako.settings.settings_resolve import ResolveCtx
     from kanibako.settings.store_collapse import collapse_env
 
     _ensure_initialized()
@@ -2114,7 +2114,7 @@ class TestTemplateStalenessRetired:
     std = load_std_paths(load_config(cf))
 
     monkeypatch.delenv("COLORTERM", raising=False)
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name="claude",
       workset_name=None,
       host_home=str(tmp_home),
@@ -2165,7 +2165,6 @@ class TestTemplateStalenessRetired:
       build_launch_snapshot,
       snapshot_category_entries,
     )
-    from kanibako.settings.settings_resolve import ResolveCtx
     from kanibako.settings.store_collapse import collapse_env
 
     _ensure_initialized()
@@ -2177,7 +2176,7 @@ class TestTemplateStalenessRetired:
     write_nested_key(box_settings, ("box", "env"), "COLORTERM", "256color")
 
     monkeypatch.delenv("COLORTERM", raising=False)
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name="claude",
       workset_name=None,
       host_home=str(tmp_home),
@@ -2222,12 +2221,11 @@ class TestTemplateStalenessRetired:
       build_launch_snapshot,
       snapshot_category_entries,
     )
-    from kanibako.settings.settings_resolve import ResolveCtx
     from kanibako.settings.store_collapse import collapse_env
 
     _ensure_initialized()
     std = load_std_paths(load_config(config_file_path(xdg("XDG_CONFIG_HOME", ".config"))))
-    ctx = ResolveCtx(
+    ctx = make_resolve_ctx(
       agent_name=agent,
       workset_name=None,
       host_home=str(tmp_home),

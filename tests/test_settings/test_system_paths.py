@@ -20,6 +20,8 @@ extracted paths simply re-key ``system.{5}`` → ``config.{5}`` with the same va
 
 from __future__ import annotations
 
+from tests.support.resolve_ctx import make_resolve_ctx, host_xdg_map
+
 import logging
 import os
 import tempfile
@@ -41,7 +43,7 @@ from kanibako.settings.paths import (
   resolve_state_path,
   resolve_system_paths,
 )
-from kanibako.utils.xdg import host_xdg_map, resolve_xdg
+from kanibako.utils.xdg import resolve_xdg
 from kanibako.settings.settings_resolve import SettingsError
 
 from tests.support.filenames import CONFIG_FILENAME, SITE_CONFIG_FILENAME
@@ -1066,9 +1068,8 @@ class TestResolverSplitRouting:
   """
 
   def _ctx(self, config):
-    from kanibako.settings.settings_resolve import ResolveCtx
 
-    return ResolveCtx(
+    return make_resolve_ctx(
       agent_name=None,
       workset_name=None,
       host_home="/home/u",
@@ -1366,3 +1367,34 @@ class TestCacheRootIsTheKey:
     gone a consumer cannot be handed a leaf-derived cache dir without deriving one by
     hand, which is the shape this reds on."""
     assert not hasattr(std, "cache_path")
+
+
+class TestBuildResolutionEnv:
+  """``build_resolution_env`` — the ONE builder for a host-side resolution context."""
+
+  def test_standard_env_is_always_exposed(self):
+    from yapyon.environment import STANDARD_ENV
+
+    from kanibako.utils.xdg import build_resolution_env
+
+    env, allow = build_resolution_env()
+    assert allow >= STANDARD_ENV
+    assert allow >= {"AGENT", "WORKSET"}
+
+  def test_extra_allow_adds_names(self):
+    from kanibako.utils.xdg import build_resolution_env
+
+    env, allow = build_resolution_env(extra_allow=["COLORTERM"])
+    assert "COLORTERM" in allow
+
+  def test_agent_and_workset_shadow_the_host(self, monkeypatch):
+    from yapyon.environment import Environment
+
+    from kanibako.utils.xdg import build_resolution_env
+
+    monkeypatch.setenv("AGENT", "host-agent")
+    monkeypatch.setenv("WORKSET", "host-ws")
+    env, allow = build_resolution_env(agent_name="claude", workset_name="ws")
+    view = Environment(env, allow)
+    assert view.get("AGENT") == "claude"
+    assert view.get("WORKSET") == "ws"

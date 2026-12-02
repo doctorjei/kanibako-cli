@@ -60,7 +60,6 @@ from kanibako.settings.settings_resolve import (
   UNSET,
   ExprSyntaxError,
   SettingsError,
-  expand_guest_home,
   iter_expr_tokens,
   unrooted_source_message,
 )
@@ -90,11 +89,9 @@ def _load_doc(package: str, filename: str) -> dict[str, Any]:
 
 
 def _guest_path(value: str, filename: str) -> str:
-  """:func:`expand_guest_home` of a box-side *value*; its refusal names *filename*."""
-  try:
-    return expand_guest_home(value)
-  except ExprSyntaxError as exc:
-    raise SettingsError(f"{filename}: {exc}") from None
+  """A box-side *value* AS WRITTEN — the defaults write ``~``/absolute dests (B12)."""
+  del filename  # kept for call-site parity: a refusal here would have named it.
+  return value
 
 
 def _refuse_bad_source(src: str, filename: str, what: str) -> None:
