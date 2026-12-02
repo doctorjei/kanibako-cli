@@ -66,10 +66,9 @@ _CONTAINED: Final[tuple[str, ...]] = contained_scopes(FILE_SCOPE)
 #: contained-scope tables (Q85).
 _CONTRIBUTED: Final[frozenset[str]] = frozenset({_ROOT, FILE_SCOPE, *_CONTAINED})
 
-#: The root as a nested-walk PREFIX, for the ONE raw-walk site that needs it:
-#: ``settings_assemble._BEHAVIOR_TABLE_SHAPES``, whose rows are uniform ``(prefix, depth)`` pairs
-#: and so cannot take a slot or a level.
-#: ⚑ NOT AN INVITATION — a second raw-walk caller means the walk itself belongs in here.
+#: The root spelling as a TUPLE — the shape form of :data:`_ROOT`.
+#: ⚑ The boundary test pins the written document's root THROUGH this constant, never a
+#: literal, so a rename of the file's root cannot pass by editing the test.
 ROOT_SECTIONS: Final[tuple[str, ...]] = (_ROOT,)
 
 # Every schema-owned (MODELED) key — the ones :class:`AgentConfig` holds as fields of its own.

@@ -76,12 +76,10 @@ focused behavior reads in `commands/start.py` hand
 
 ```_ROOT: Final[str] = "self"``` · ```ROOT_SECTIONS: Final[tuple[str, ...]] = (_ROOT,)```
 
-⚑ `ROOT_SECTIONS` exists for the ONE raw-walk site that cannot take a slot or a level:
-`settings_assemble._BEHAVIOR_TABLE_SHAPES`, whose rows are uniform `(prefix, depth-of-<sub>)`
-pairs. It is **not an invitation** — every OTHER consumer takes an `AgentFileSlot`, an
-`AgentFileLevel` or `file_spelling` and never sees the spelling at all, so a second raw-walk
-consumer means the walk itself belongs in here. `TestRootViaConstant` asserts THROUGH the constant,
-and the agent-file fixtures pin which root ships.
+⚑ `ROOT_SECTIONS` is the root spelling as a TUPLE — the shape form of `_ROOT`. Every consumer takes
+an `AgentFileSlot`, an `AgentFileLevel` or `file_spelling` and never sees the spelling at all.
+`TestRootViaConstant` asserts THROUGH the constant, and the agent-file fixtures pin which root
+ships.
 
 ## The file's shape
 

@@ -2720,12 +2720,7 @@ def build_launch_snapshot(
   )
 
   # The settings files this resolve reads, MOST-SPECIFIC-FIRST, read ONCE for the launch
-  # (``ReadPurpose.RESOLVE``): a ``config:`` table (spec §1) and a retired behavior spelling
-  # refuse here, before the resolve. The cure names the agent, except under ``GENERAL_SLOT``:
-  # that name is also the agent-less system, workset, and box-scalar resolves
-  # (``resolve_box_scalars``, ``workset_cmd``), so it cannot tell a selected ``shell`` from
-  # no agent, and ``<agent>`` is right for both; at the box tier the subject is the box,
-  # by *box_ref* (``meta.box.name`` is BARE, which misses a member from outside its set).
+  # (``ReadPurpose.RESOLVE``): a ``config:`` table (spec §1) refuses here, before the resolve.
   files = cascade_files(
     purpose=ReadPurpose.RESOLVE,
     system_path=system_path,
@@ -2733,7 +2728,6 @@ def build_launch_snapshot(
     workset_path=workset_path,
     box_path=box_path,
     base_path=settings_base_path(),
-    subject=agent_name if agent_name and agent_name != GENERAL_SLOT else None,
     box_ref=box_ref,
   )
 

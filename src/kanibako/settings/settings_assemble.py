@@ -30,7 +30,6 @@ from kanibako.settings.agent_config import (
 )
 from kanibako.settings.agent_file import (
   FILE_SCOPE,
-  ROOT_SECTIONS,
   contributed_tables,
   level_table,
   record,
@@ -270,9 +269,9 @@ def _retired_mirror_cure(
   """The LEVEL-APPROPRIATE fix for a TABLE-valued ``box.agent`` — the RETIRED settable agent
   MIRROR ``box.agent.<key>`` (R-4), whose replacement is the §2h per-agent request.
 
-  ⚑ The agent renders as the ``<agent>`` PLACEHOLDER, the :func:`retired_behavior_cure` shape:
-  this seam runs BEFORE selection, so naming an agent here would be a guess — and the guess a
-  box carrying this table most needs kanibako not to make.
+  ⚑ The agent renders as the ``<agent>`` PLACEHOLDER: this seam runs BEFORE selection, so
+  naming an agent here would be a guess — and the guess a box carrying this table most
+  needs kanibako not to make.
   """
   tails = [_cure_assignment(str(sub), val) for sub, val in table.items()] or ["<key>=<value>"]
   if level in PREF_LEGAL_LEVELS:
@@ -438,189 +437,6 @@ def refuse_retired_keys(
       )
       + f"\n  Fix: {cure}"
     )
-
-
-# ---------------------------------------------------------------------------
-# RETIRED BEHAVIOR spellings — the permission axis (R-41, spec §2d)
-# ---------------------------------------------------------------------------
-# ⚑ SAME shape, SAME reason, DIFFERENT seam as :data:`RETIRED_FILE_KEYS` above: R-41 replaced the
-# boolean ``auto_approve`` with the enum ``access``, and an undeclared stored key is SILENT — which
-# on a PERMISSION axis is a safety-class regression in the UNSAFE direction (RQ-2). Scope is TIGHT:
-# this one key. The seam is the LAUNCH's behavior tier (``commands/start.py``), NOT
-# :func:`assemble_levels`. Record: M-22. Full reasoning: llm-docs.
-
-#: The RETIRED behavior leaf → its successor key (R-41).
-RETIRED_BEHAVIOR_KEYS: "dict[str, str]" = {"auto_approve": "access"}
-
-#: The RULED value mapping for the retired boolean (R-41). Keys are the ``coerce_bool`` results; an
-#: UNPARSEABLE stored value maps to nothing and the cure names the legal tiers (never guess a tier).
-_RETIRED_BEHAVIOR_VALUE_MAP: "dict[str, dict[bool, str]]" = {
-  "auto_approve": {True: "full", False: "restricted"},
-}
-
-#: The nested TABLES a behavior leaf can live under, per settings-file shape.
-#: Each entry is (prefix, depth-of-<sub>); the shapes themselves: llm-docs.
-_BEHAVIOR_TABLE_SHAPES: "tuple[tuple[tuple[str, ...], int], ...]" = (
-  (("agent",), 1),  # scope file:  agent.<sub>.<leaf>
-  (("pref", "agent"), 1),  # §2h request: pref.agent.<node>.<leaf>
-  # ⚑ THE AGENT FILE's own root, taken from the boundary — this walk is raw, so it needs the
-  # PREFIX rather than a slot, and it is the one site that does (``agent_file.ROOT_SECTIONS``).
-  (ROOT_SECTIONS, 0),  # agent file:  <root>.<leaf>
-)
-
-
-def _behavior_leaf_sites(raw: Any, leaf: str) -> "list[tuple[tuple[str, ...], Any]]":
-  """Every (nested path, value) where *leaf* is present in *raw*."""
-  sites: "list[tuple[tuple[str, ...], Any]]" = []
-  if not isinstance(raw, dict):
-    return sites
-  # ⚑ Walks EXACTLY the declared shapes — no free-form recursion, so an unrelated user key spelled
-  # ``auto_approve`` deeper in some other table is not swept up. Do not generalize this loop.
-  for prefix, sub_depth in _BEHAVIOR_TABLE_SHAPES:
-    node = _nested_present(raw, prefix)
-    if node is _NO_LEAF or not isinstance(node, dict):
-      continue
-    if sub_depth == 0:
-      found = _nested_present(node, (leaf,))
-      if found is not _NO_LEAF:
-        sites.append(((*prefix, leaf), found))
-      continue
-    for sub, sub_node in node.items():
-      if not isinstance(sub_node, dict):
-        continue
-      found = _nested_present(sub_node, (leaf,))
-      if found is not _NO_LEAF:
-        sites.append(((*prefix, str(sub), leaf), found))
-  return sites
-
-
-def retired_behavior_cure(
-  successor: str,
-  *,
-  level: str,
-  tier: str,
-  subject: str | None,
-  box_ref: str | None = None,
-  node: str | None = None,
-) -> str:
-  """The LEVEL-APPROPRIATE fix for a retired BEHAVIOR key (M-22); per-level reasons in llm-docs.
-
-  ⚑ THE CURE'S AGENT IS THE NODE THE ENTRY IS STORED UNDER (*node*, read from the
-  entry's own path), never the agent being RESOLVED (*subject*) — a file may store
-  another agent's. Only the agent file's root stores no node and falls back to
-  *subject*. ``access`` is an AGENT-scope key (spec §2d), so every level writes it
-  under that node — EXCEPT the reserved ``default`` tier, which has no node to write
-  under and is addressed by its bare key at the system scope.
-  """
-  named = node or subject
-  agent = display_agent_ref(named) if named else "<agent>"
-  if agent == _AGENT_DEFAULT_SUB and level not in PREF_LEGAL_LEVELS:
-    return f"kanibako system set {successor}={tier}"
-  if level == "agent":
-    return f"kanibako agent set {agent} {successor}={tier}"
-  if level in PREF_LEGAL_LEVELS:
-    # ⚑ *agent* is the AGENT inside the key; the verb's own required positional is
-    # the BOX or WORKSET — *box_ref*, or a PLACEHOLDER (:func:`cure_subject`).
-    return (
-      f"kanibako {level} set {cure_subject(level, box_ref)} pref.agent.{agent}.{successor}={tier}"
-    )
-  return f"kanibako system set agent.{agent}.{successor}={tier}"
-
-
-def behavior_cure_checks_file(level: str, *, node: str | None, subject: str | None) -> bool:
-  """Whether :func:`retired_behavior_cure`'s cure for THIS ARM writes the file the stale
-  entry is stored in — the one fact that decides whether the delete's ``set`` refuses.
-
-  ⚑ NOT A LEVEL TABLE, and the ``agent`` tier is why: the cure writes the persona the entry
-  is stored under, so one entry refuses under its own persona and succeeds under another's.
-  Which persona, and the reserved ``default`` tier, are the cure's own.
-  """
-  if level in SET_TARGETS_ITS_OWN_FILE:
-    return True
-  if level != "agent":
-    return False
-  named = node or subject
-  return named == subject and named != _AGENT_DEFAULT_SUB
-
-
-def refuse_retired_behavior_keys(
-  raw: Any,
-  *,
-  level: str,
-  path: Path | None,
-  subject: str | None = None,
-  box_ref: str | None = None,
-) -> None:
-  """RAISE when *raw* still carries a RETIRED behavior key (R-41 / RQ-2) —
-  :data:`RETIRED_BEHAVIOR_KEYS`.
-
-  *subject* is the agent being RESOLVED; only the agent file's root stores no node, and
-  it is the one shape cured under *subject*. *box_ref* is the DIFFERENT subject the
-  ``box set`` verb needs as its positional, passed straight through to
-  :func:`retired_behavior_cure` → :func:`cure_subject` — meaningful only at
-  ``level="box"``. The resolve seam passes it when its inputs name a box
-  (``settings_launch.LaunchInputs.box_ref``); without one the cure keeps ``<box>``.
-  """
-  from kanibako.settings.config import coerce_bool
-
-  if not isinstance(raw, dict):
-    return
-  for leaf, successor in RETIRED_BEHAVIOR_KEYS.items():
-    for parts, found in _behavior_leaf_sites(raw, leaf):
-      spelling = ".".join(parts)
-      # ⚑ Every shape but the root ends ``(..., <node>, leaf)``; the root stores no node.
-      node = None if parts[: len(ROOT_SECTIONS)] == ROOT_SECTIONS else parts[-2]
-      raw_value = _stored_spelling(found)
-      mapped = _RETIRED_BEHAVIOR_VALUE_MAP.get(leaf, {})
-      as_bool = coerce_bool(raw_value) if raw_value else None
-      tier = mapped.get(as_bool) if as_bool is not None else None
-      # ⚑ The value line only ever states a translation the RULING makes; an unparseable
-      # stored value gets the legal tiers instead of a guess.
-      if tier is not None:
-        value_line = (
-          f"Your stored `{leaf}: {raw_value}` means "
-          f"`{successor}: {tier}` (true → full, false → restricted)."
-        )
-      else:
-        tier = "<restricted|editing|full>"
-        value_line = (
-          f"Your stored `{leaf}: {raw_value or '(empty)'}` is not a "
-          f"boolean, so it maps to no tier — choose one of "
-          f"restricted | editing | full."
-        )
-      cure = retired_behavior_cure(
-        successor,
-        level=level,
-        tier=tier,
-        subject=subject,
-        box_ref=box_ref,
-        node=node,
-      )
-      raise SettingsError(
-        f"'{leaf}' is RETIRED and is still set in the {level} settings "
-        f"file {path if path is not None else '<settings>'} "
-        f"(as `{spelling}`).\n"
-        f"The RULE CHANGED in kanibako 1.8.0: the permission axis is no "
-        f"longer a boolean — it is the TIER key `{successor}` "
-        f"(restricted | editing | full, default full). Refusing rather "
-        f"than running: an undeclared key is not read at all, so this "
-        f"box would come up at the DEFAULT tier and a deliberately "
-        f"restricted box would silently run permissive.\n"
-        f"  {value_line}\n"
-        + delete_before_set_step(
-          f"`{spelling}` entry",
-          where=path if path is not None else "<settings>",
-          parents=file_spelled_parents(parts),
-          collides_with=_RETIRED
-          if behavior_cure_checks_file(
-            level,
-            node=node,
-            subject=subject,
-          )
-          else None,
-        )
-        + f"\n  Fix: {cure}"
-      )
 
 
 def stored_config_entries(raw: Any) -> dict[str, object]:
@@ -997,9 +813,9 @@ _H_AUDITED_LEVELS: tuple[str, ...] = ("box", "workset", "system", "base")
 class ReadPurpose(Enum):
   """WHY a settings file is read — each member fixes its stages and their order (design 2A).
 
-  ``RESOLVE``: the launch snapshot. Refuses a ``config:`` table (raw doc, non-agent files),
-  then a retired behavior spelling (the view). ``SELECT``: agent selection; refuses a
-  retired selection or mirror spelling (the view). ``NARROW``: assembly alone; the node
+  ``RESOLVE``: the launch snapshot. Refuses a ``config:`` table (raw doc, non-agent files).
+  ``SELECT``: agent selection; refuses a retired selection or mirror spelling (the view).
+  ``NARROW``: assembly alone; the node
   fold and the agent file's shape run in :func:`assemble_levels`. ``DISPLAY``: plain
   ``show``; the view and its warnings, no refusal.
   ⚑ No purpose runs stage (h) (:func:`refuse_undeclared_per_file`) inside the read. A
@@ -1039,13 +855,12 @@ def read_settings_files(
   files: Iterable[tuple[str, Path | None]],
   *,
   purpose: ReadPurpose,
-  subject: str | None = None,
   box_ref: str | None = None,
 ) -> tuple[SettingsFile, ...]:
   """Read *files* (``(level, path)`` pairs) for *purpose*, in its file order.
 
-  *subject* (the agent node) and *box_ref* only fill the cures a retired spelling's
-  refusal prints. Each phase runs over every file before the next phase starts.
+  *box_ref* only fills the cures a retired spelling's refusal prints. Each phase runs
+  over every file before the next phase starts.
   """
   by_level = {level: Path(path) if path is not None else None for level, path in files}
   levels = [level for level in purpose.order if level in by_level]
@@ -1069,15 +884,7 @@ def read_settings_files(
       views[level] = {}
       continue
     views[level] = _file_view(stored[level], level=level, path=path)
-    if purpose is ReadPurpose.RESOLVE:
-      refuse_retired_behavior_keys(
-        views[level],
-        level=level,
-        path=path,
-        subject=subject,
-        box_ref=box_ref if level == "box" else None,
-      )
-    elif purpose is ReadPurpose.SELECT:
+    if purpose is ReadPurpose.SELECT:
       refuse_retired_keys(
         views[level],
         level=level,
@@ -1237,7 +1044,6 @@ def retired_cure(files: Iterable[SettingsFile]) -> None:
   for f in files:
     if f.loaded:
       refuse_retired_keys(f.view, level=f.level, path=f.path)
-      refuse_retired_behavior_keys(f.view, level=f.level, path=f.path)
       refuse_retired_registry_key(f.view, level=f.level, path=f.path)
 
 
@@ -1938,7 +1744,6 @@ def agent_record(
   (read,) = read_settings_files(
     ((_AGENT_FILE_LEVEL, path),),
     purpose=purpose,
-    subject=node,
   )
   level = level_table(_agent_shape_input(read), sub_key=node, node=node, path=path)
   cfg = record(level, node=node, valid_agents=valid_agents)
@@ -1969,7 +1774,6 @@ def cascade_files(
   workset_path: Path | None,
   box_path: Path | None,
   base_path: Path | None = None,
-  subject: str | None = None,
   box_ref: str | None = None,
 ) -> tuple[SettingsFile, ...]:
   """The five cascade files read for *purpose*; *base_path* defaults to the site base file."""
@@ -1982,7 +1786,6 @@ def cascade_files(
       ("base", base_path if base_path is not None else settings_base_path()),
     ),
     purpose=purpose,
-    subject=subject,
     box_ref=box_ref,
   )
 

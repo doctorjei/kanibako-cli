@@ -83,29 +83,6 @@ class TestAgentSetRefusesABadTargetFile:
     assert "--force" in cap.err  # §2a: the refusal must say --force will set anyway
     assert path.read_bytes() == before  # byte-identical: the write never happened
 
-  def test_a_retired_auto_approve_is_refused_named_and_nothing_is_written(
-    self,
-    agent_door,
-    capsys,
-  ):
-    path = _write_agent(
-      agent_door,
-      {
-        "self": {"endpoint": "https://x"},
-        "auto_approve": True,
-      },
-    )
-    before = path.read_bytes()
-
-    rc = _agent_set("claude", "access=full")
-    cap = capsys.readouterr()
-
-    assert rc == 1, cap.out + cap.err
-    assert "auto_approve" in cap.err
-    assert str(path) in cap.err
-    assert "--force" in cap.err  # §2a: the refusal must say --force will set anyway
-    assert path.read_bytes() == before
-
   def test_the_refusal_is_a_message_not_a_traceback(self, agent_door, capsys):
     _write_agent(
       agent_door,
@@ -172,26 +149,6 @@ class TestForceSetsPastABadEntry:
     assert doc["self"]["env"]["FOO"] == "bar"  # the value landed
     assert doc["bogus_stray"] == 1  # …and the bad entry was NOT removed
     assert "bogus_stray" in caplog.text  # warned, not silent
-
-  def test_force_writes_and_keeps_a_retired_entry(self, agent_door, caplog):
-    path = _write_agent(
-      agent_door,
-      {
-        "self": {"endpoint": "https://x"},
-        "auto_approve": True,
-      },
-    )
-    with caplog.at_level(logging.WARNING, logger=_LOGGER):
-      rc = _agent_set("claude", "access=full", force=True)
-
-    assert rc == 0
-
-    from kanibako.settings.config_io import load_doc
-
-    doc = load_doc(path)
-    assert doc["self"]["access"] == "full"
-    assert doc["auto_approve"] is True
-    assert "auto_approve" in caplog.text
 
   def test_force_still_enforces_the_other_checks(self, agent_door, capsys):
     """``--force`` opens the bad-entry gate and NOTHING else: a value that fails a typed or

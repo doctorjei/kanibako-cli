@@ -2465,9 +2465,9 @@ class TestH2BoolCoercion:
     }
 
   def test_retired_autonomous_and_auto_approve_do_not_route(self, tmp_path):
-    """The dead ``autonomous`` leaf and the RETIRED ``auto_approve`` spelling
-    (R-41: superseded by ``access``) are neither known keys; a bare set of
-    either is refused by name with the §0 reason (never lands in agent.default).
+    """The dead ``autonomous`` leaf and the dead ``auto_approve`` spelling
+    (R-41: superseded by ``access``, then removed) are neither known keys; a bare
+    set of either is refused by name with the §0 reason (never lands in agent.default).
 
     ⚑ ``access`` moved the OTHER way in the same ruling — it is now the
     declared key, so it is asserted KNOWN here, in the same test, so the two

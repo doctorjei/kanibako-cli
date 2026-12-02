@@ -214,8 +214,7 @@ per-agent override is the persona key `agent.<agent>.<key>` (spec §2d).
   launch (claude/codex FLAG rows, goose GOOSE_MODE ENV rows); the key is not projected. The
   per-launch ``-S``/``-A`` flags override it through the §1A CLI level (``-S`` ⇒ restricted,
   ``-A`` ⇒ full). SUPERSEDES the boolean
-  `auto_approve` (R-41, 1.8.0: mapping true→full / false→restricted; a stored `auto_approve` is
-  REFUSED at launch by `settings_assemble.refuse_retired_behavior_keys`, never mapped silently). An
+  `auto_approve` (R-41, removed in 1.9.0). An
   UNKNOWN value is rejected at SET time (:func:`access_value_error`) and at launch — never treated
   as permissive.
 * `endpoint` (persona) — alternate harness base-URL, a sibling of `model` (block B).

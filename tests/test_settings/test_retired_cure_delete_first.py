@@ -2,8 +2,7 @@
 # The retired-entry cures: the printed sequence must RUN, in the printed order
 # --------------------------------------------------------------------------- #
 #
-# ``d9c362a7`` fixed this for the retired-BEHAVIOR seam. Two sites carried the same
-# ``Fix: … then delete …`` order and were left behind:
+# Two cures carried the same ``Fix: … then delete …`` order and failed to run:
 #
 #   * ``settings_assemble.refuse_retired_keys`` — the retired FILE keys (§2h
 #     selection / mirror), text built by ``retired_key_cure``.
@@ -23,14 +22,9 @@
 # a blanket "delete always comes first" is exactly the wrong-behavior encoding this
 # file was rewritten away from.
 #
-# The third thing here is the reserved any-agent tier. ``agent set default …`` is
-# refused rc 1 (``default`` owns no persona store), so a cure that spelled the node
-# out sent the user to a command that cannot run. The tier's default is written at
-# the SYSTEM scope as the BARE key, which is the door the tier's own refusal names.
-#
 # ⚑ THE BAR (review RETURN item 3): printing a cure that happens to be right is not
 # evidence. For EACH site — file-key, nested-table ``set`` arm, nested-table
-# hand-edit arm, reserved ``default`` — the retired entry is stored in a REAL file
+# hand-edit arm — the retired entry is stored in a REAL file
 # in a real tree, the door's refusal is captured, THE PRINTED STEPS ARE RUN IN THE
 # PRINTED ORDER through ``python -m kanibako``, and the door is re-run to show the
 # refusal is GONE. The command run is the one PARSED OUT OF THE MESSAGE, never a
@@ -48,10 +42,7 @@ import pytest
 from kanibako.settings import agent_file
 from kanibako.settings.agent_config import agent_settings_path
 from kanibako.settings.config_io import convert_legacy_doc_text
-from kanibako.settings.settings_assemble import (
-  retired_behavior_cure,
-  refuse_retired_keys,
-)
+from kanibako.settings.settings_assemble import refuse_retired_keys
 from kanibako.settings.settings_resolve import SettingsError
 
 #: ⚑ THE TREE UNDER REVIEW, carried to the CHILD explicitly. ``_cli`` used to build
@@ -289,52 +280,6 @@ def test_the_default_sub_table_is_a_hand_edit_not_a_verb(tmp_path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# 3 · the reserved any-agent tier is cured with the bare key at EVERY non-pref level
-# --------------------------------------------------------------------------- #
-
-
-@pytest.mark.parametrize("level", ["agent", "base", "system"])
-def test_the_reserved_default_cure_is_the_bare_key(level) -> None:
-  cure = retired_behavior_cure(
-    "access",
-    level=level,
-    tier="full",
-    subject="default",
-    node="default",
-  )
-  assert cure == "kanibako system set access=full"
-  assert "agent set default" not in cure, "the reserved tier owns no persona store"
-
-
-def test_a_persona_node_at_agent_level_still_names_the_node() -> None:
-  """The bare key is the ANY-agent default; a persona's own tier stays spelled out."""
-  assert (
-    retired_behavior_cure(
-      "access",
-      level="agent",
-      tier="full",
-      subject="claude",
-      node="claude",
-    )
-    == "kanibako agent set claude access=full"
-  )
-
-
-@pytest.mark.parametrize("level", ["box", "workset"])
-def test_a_pref_request_still_spells_the_reserved_tier_as_data(level) -> None:
-  """§2h requests carry the node as data, so the bare-key rule must NOT reach them."""
-  cure = retired_behavior_cure(
-    "access",
-    level=level,
-    tier="full",
-    subject="claude",
-    box_ref="mybox",
-    node="default",
-  )
-  assert "pref.agent.default.access=full" in cure
-
-
-# --------------------------------------------------------------------------- #
 # 4 · THE BAR: each site, end to end — store, refuse, DO WHAT THE MESSAGE SAYS,
 #     re-open
 # --------------------------------------------------------------------------- #
@@ -477,54 +422,6 @@ def test_the_nested_hand_edit_arm_cures_itself_end_to_end(tree) -> None:
   again = tree.cli("agent", "show", "shell")
   assert again.returncode == 0, f"the door still refuses:\n{again.stdout}{again.stderr}"
   assert "model = opus" in again.stdout, "the moved content is not what the door reads"
-
-
-def test_the_reserved_default_site_cures_itself_end_to_end(tree, tmp_path) -> None:
-  """Site 4, through a REAL CLI DOOR: ``workset show --effective`` builds the same
-  launch snapshot the launch does, so the retired ``auto_approve`` refuses it, the
-  printed bare-key cure sets the tier it names, and the same verb then reads clean.
-
-  ⚑ NO CONTAINER NEEDED. An earlier note claimed this site could only be driven
-  in-process because the launch needs docker; that was simply unchecked — the
-  ``--effective`` preview runs the very same ``build_launch_snapshot``.
-  """
-  ws = "ws1"
-  created = tree.cli("workset", "create", ws)
-  assert created.returncode == 0, f"workset create failed:\n{created.stdout}{created.stderr}"
-  tree.write_system("agent:\n  default:\n    auto_approve: true\n")
-
-  def door():
-    return tree.cli("workset", "show", str(ws), "--effective")
-
-  first = door()
-  refusal = first.stdout + first.stderr
-  assert first.returncode != 0, f"the stale tier entry was not refused:\n{refusal}"
-  assert "'auto_approve' is RETIRED" in refusal
-
-  entry, parents = perform_printed_delete(tree.system_path, refusal)
-  assert entry == ["agent", "default", "auto_approve"]
-  assert parents == [["agent", "default"], ["agent"]]
-  printed, cure = tree.run_printed_cure(refusal)
-  assert "system set access=full" in printed
-  assert cure.returncode == 0, f"{printed!r} failed:\n{cure.stdout}{cure.stderr}"
-
-  again = door()
-  assert "is RETIRED" not in again.stdout + again.stderr, (
-    f"the door still refuses after its own cure:\n{again.stdout}{again.stderr}"
-  )
-  read = tree.cli("system", "get", "agent.default.access")
-  assert read.returncode == 0 and read.stdout.strip() == "agent.default.access=full", (
-    "the cure set a tier other than the one it named"
-  )
-
-
-def test_the_reserved_default_cure_is_the_only_spelling_the_cli_takes(tree) -> None:
-  """Locks WHY the bare key is required: the old spelled-out cure is a command that
-  cannot run, at the door that prints it."""
-  proc = tree.cli("agent", "set", "default", "access=full")
-  out = proc.stdout + proc.stderr
-  assert proc.returncode == 1
-  assert "reserved any-agent tier" in out
 
 
 # --------------------------------------------------------------------------- #

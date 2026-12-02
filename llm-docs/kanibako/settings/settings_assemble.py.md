@@ -280,33 +280,11 @@ agent's settings, points at `pref.agent.<agent>.<key>` (§2h), and names the RO 
 credentials get seeded, versus every override in the table silently vanishing. `refuse_retired_keys`
 picks between them with the same shape test that picks the cure.
 
-```RETIRED_BEHAVIOR_KEYS: dict[str, str]```
-The RETIRED behavior leaf → its successor key (R-41): `{"auto_approve": "access"}`.
-
 ```refuse_retired_registry_key(raw, *, level, path)```
 The retired `workset.registry` (now the fixed `meta.workset.registry`), refused with its cure from
 `retired_cure` and from `box_resolve.is_standalone_root`'s read of a root `workset.yaml`. A null in a
 workset file was the old standalone marker, so that cure writes the `registry.yaml` mark instead of
 only removing the line: removing it alone would turn the box into a plain directory.
-
-```_RETIRED_BEHAVIOR_VALUE_MAP: dict[str, dict[bool, str]]```
-The RULED value mapping for the retired boolean (R-41).
-
-What the user's own stored value becomes in the successor enum. Keys are the `coerce_bool` results;
-an UNPARSEABLE stored value maps to nothing, and the cure then names the legal tiers instead of
-quoting a translation — never guess a tier.
-
-```_BEHAVIOR_TABLE_SHAPES: tuple[tuple[tuple[str, ...], int], ...]```
-The nested TABLES a behavior leaf can live under, per settings-file shape.
-
-Each entry is `(prefix, has-a-<sub>-level)`:
-
-* `(("agent",), 1)` — scope file: `agent.<sub>.<leaf>`, `<sub>` = `default` or an agent node
-* `(("pref", "agent"), 1)` — §2h request: `pref.agent.<node>.<leaf>`
-* `(agent_file.ROOT_SECTIONS, 0)` — agent file: `<root>.<leaf>`. ⚑ Taken from the BOUNDARY, not
-  spelled here: rows are uniform `(prefix, depth)` pairs, so this walk needs the prefix and
-  cannot take a slot. It is the ONE raw-walk consumer of `ROOT_SECTIONS`; a second one means the
-  walk itself belongs in `agent_file`.
 
 ## Functions
 
@@ -346,9 +324,9 @@ One `_cure_assignment` tail per leaf in the stored table (an empty table falls b
 form; elsewhere it is the same REMOVE-it refusal the scalar cure gives at base / system / agent
 scope, offering `kanibako agent set` for a user who meant to tweak the agent everywhere.
 
-⚑ The agent renders as the `<agent>` PLACEHOLDER — the `retired_behavior_cure` shape. This seam
-runs BEFORE selection, so naming an agent here would be a GUESS, and it is exactly the guess a box
-carrying this table most needs kanibako not to make.
+⚑ The agent renders as the `<agent>` PLACEHOLDER. This seam runs BEFORE selection, so naming an
+agent here would be a GUESS, and it is exactly the guess a box carrying this table most needs
+kanibako not to make.
 
 ⚑ The verb and its subject come from `cure_subject`.
 
@@ -398,48 +376,6 @@ in; a present-`None` (an empty `agent_name:` leaf) has no value to quote, so it 
 
 *box_ref* is passed straight through to `retired_key_cure`, and is only meaningful at
 `level="box"`.
-
-```_behavior_leaf_sites(raw: Any, leaf: str) -> list[tuple[tuple[str, ...], Any]]```
-Every (nested path, value) where *leaf* is present in *raw*.
-
-Walks exactly the `_BEHAVIOR_TABLE_SHAPES` — no free-form recursion, so an unrelated user key that
-happens to be spelled `auto_approve` deeper in some other table is not swept up.
-
-```retired_behavior_cure(successor: str, *, level: str, tier: str, subject: str | None, box_ref: str | None = None, node: str | None = None) -> str```
-The LEVEL-APPROPRIATE fix for a retired BEHAVIOR key.
-
-⚑ **The cure's agent is the node the entry is STORED under** (*node*, read from the entry's own
-path), never the agent being resolved (*subject*): a file may store another agent's entry. Only the
-agent file's root stores no node and falls back to *subject*; with neither, the cure renders
-`<agent>`. `access` is an AGENT-scope key (spec §2d), so where it may be WRITTEN depends on the file
-the stale value was found in — the same asymmetry `retired_key_cure` handles for the selection
-keys:
-
-* `base` / `system` — `kanibako system set agent.<agent>.access=<tier>`; for the reserved `default`
-  tier, which has no node, the bare `kanibako system set access=<tier>`.
-* `agent` — the per-agent file has its own verb: `kanibako agent set <agent> access=<tier>`.
-* `workset` / `box` — a BARE agent key is an UPWARD write there (`agent ⊃ workset ⊃ box`) and is
-  dropped at assembly, so the legal spelling is the §2h REQUEST,
-  `kanibako <level> set <subject> pref.agent.<agent>.access=<tier>`.
-
-⚑ **Two different subjects.** *subject* names the AGENT node; the verb's own positional (the box or
-workset) is *box_ref*, through `cure_subject(level, box_ref)`, or a placeholder when none is given.
-
-```refuse_retired_behavior_keys(raw, *, level, path, subject=None, box_ref=None) -> None```
-RAISE when *raw* still carries a RETIRED behavior key — `RETIRED_BEHAVIOR_KEYS`.
-
-The message names the KEY, the SPELLING found, the LEVEL, the FILE, the fact that THE RULE CHANGED,
-the user's own value translated through the RULED mapping, and the one-line cure. Never a warning
-and never a silent drop: silence on the permission axis resolves to the PERMISSIVE default.
-
-*subject* is the agent being RESOLVED, used only for the agent file's root, which stores no node;
-`None` renders `<agent>`. *box_ref* is the box or workset the `set` verb needs as its positional,
-passed straight through to `retired_behavior_cure` and meaningful only at `level="box"`. Run by
-`read_settings_files` under `ReadPurpose.RESOLVE` and by `retired_cure` (which passes neither), not
-inside `assemble_levels`.
-
-⚑ The value line only ever states a translation the RULING makes. An unparseable stored value gets
-the legal tiers instead of a guess.
 
 ```refuse_config_table(raw: Any, *, level: str, path: Path | None) -> None```
 REFUSE (never drop) a top-level `config:` table in the base, system, workset or box settings file,
@@ -580,8 +516,7 @@ WHY a settings file is read; each member fixes its stages, their order, and the 
 (`.order`):
 
 * `RESOLVE` — the launch snapshot (box, workset, agent, system, base). Refuses a `config:` table on
-  the raw doc of every non-agent file (`refuse_config_table`), then a retired behavior spelling on
-  each view (`refuse_retired_behavior_keys`).
+  the raw doc of every non-agent file (`refuse_config_table`).
 * `SELECT` — agent selection (base, system, workset, box). Refuses a retired selection or mirror
   spelling on each view (`refuse_retired_keys`).
 * `NARROW` — assembly alone (base→box); every `pref:` drop, then every upward drop, then the
@@ -595,12 +530,12 @@ does so AFTER its own refusals, so a caller's tailored cure is the one a user re
 One settings file as read: the doc on disk (*stored*) and what the cascade merges (*view*).
 `loaded` is True when a file is on disk at *path*.
 
-```read_settings_files(files, *, purpose, subject=None, box_ref=None) -> tuple[SettingsFile, ...]```
+```read_settings_files(files, *, purpose, box_ref=None) -> tuple[SettingsFile, ...]```
 Read *files* (`(level, path)` pairs) for *purpose*, in its file order; each phase runs over every
-file before the next starts. *subject* (the agent node) and *box_ref* only fill the cures a retired
-spelling's refusal prints. A level whose file is absent gets an empty view.
+file before the next starts. *box_ref* only fills the cures a retired spelling's refusal prints.
+A level whose file is absent gets an empty view.
 
-```cascade_files(*, purpose, system_path, agent_path, workset_path, box_path, base_path=None, subject=None, box_ref=None) -> tuple[SettingsFile, ...]```
+```cascade_files(*, purpose, system_path, agent_path, workset_path, box_path, base_path=None, box_ref=None) -> tuple[SettingsFile, ...]```
 The five cascade files read for *purpose*; *base_path* defaults to `settings_base_path()`, the site
 base file.
 
@@ -621,7 +556,7 @@ and the launch's §0 refusal both print (P10).
 
 ```retired_cure(files) -> None```
 RAISE the TAILORED refusal when a loaded file's view still carries a RETIRED spelling:
-`refuse_retired_keys`, then `refuse_retired_behavior_keys`, per file, most-specific first. Called
+`refuse_retired_keys`, then `refuse_retired_registry_key`, per file, most-specific first. Called
 only once §0 has decided to refuse, to pick WHICH refusal the user reads; nothing is re-read.
 Callers: `settings_launch._refuse_undeclared_snapshot` and `refuse_undeclared_entries`.
 

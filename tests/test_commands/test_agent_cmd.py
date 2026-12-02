@@ -943,8 +943,8 @@ class TestRunConfig:
     assert "access" not in load_doc(path).get("self", {})
 
   def test_config_set_access_rejects_the_retired_boolean(self, agent_env, capsys):
-    """⚑ Muscle memory: the retired ``auto_approve`` vocabulary must not
-    sneak back in through the successor key."""
+    """⚑ Muscle memory: ``access`` is an enum, so the old boolean ``auto_approve``
+    shape must not sneak back in through the successor key."""
     from kanibako.commands.agent_cmd import run_set
     from kanibako.settings.config_io import load_doc
     from kanibako.settings.agent_config import agent_config_path

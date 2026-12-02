@@ -15,8 +15,7 @@
 #
 # ⛔ THE REFUSAL IS NOT PER LEVEL. At the ``agent`` tier it turns on the ARM: the
 # cure writes the persona the entry is STORED UNDER, so one entry refuses under
-# its own persona and succeeds under another's. Measured per arm in section 5; for
-# the behavior keys ``behavior_cure_checks_file`` is the one place that decides it.
+# its own persona and succeeds under another's. Measured per arm in section 5.
 #
 # What is therefore stated unconditionally is the one fact that holds at every
 # level and for every shape: a table left with nothing under it parses as null,
@@ -34,9 +33,7 @@ from kanibako.settings.agent_config import agent_settings_path
 from kanibako.settings.agent_file import _refuse_nested_tables
 from kanibako.settings.config_io import convert_legacy_doc_text, dump_doc, parse_doc_text
 from kanibako.settings.settings_assemble import (
-  behavior_cure_checks_file,
   file_spelled_parents,
-  refuse_retired_behavior_keys,
   refuse_retired_keys,
 )
 from kanibako.settings.settings_resolve import (
@@ -64,20 +61,6 @@ _DELETE_STEP = re.compile(
 _FIX_CMD = re.compile(r"^\s*Fix: (kanibako [^\n]+)$", re.MULTILINE)
 
 
-def _behavior_refusal(level, *, node_entry=None, subject="goose"):
-  """The retired-behavior refusal at *level*, stored as the caller arranges it."""
-  raw = node_entry if node_entry is not None else {"agent": {"default": {"auto_approve": True}}}
-  with pytest.raises(SettingsError) as exc:
-    refuse_retired_behavior_keys(
-      raw,
-      level=level,
-      path=Path("/x/settings.yaml"),
-      subject=subject,
-      box_ref="mybox",
-    )
-  return str(exc.value)
-
-
 def _file_key_refusal(level, raw=None):
   with pytest.raises(SettingsError) as exc:
     refuse_retired_keys(
@@ -94,58 +77,20 @@ def _file_key_refusal(level, raw=None):
 
 
 @pytest.mark.parametrize("level", sorted(SET_TARGETS_ITS_OWN_FILE))
-@pytest.mark.parametrize("site", ["behavior", "file-key"])
-def test_the_clause_promises_the_refusal_where_the_set_gives_one(level, site) -> None:
-  msg = _behavior_refusal(level) if site == "behavior" else _file_key_refusal(level)
+def test_the_clause_promises_the_refusal_where_the_set_gives_one(level) -> None:
+  msg = _file_key_refusal(level)
   assert _PROMISES_REFUSAL in msg, "this level's cure writes its own file (measured rc 1)"
   assert _PROMISES_NO_REFUSAL not in msg
 
 
 @pytest.mark.parametrize("level", ["agent", "base"])
-@pytest.mark.parametrize("site", ["behavior", "file-key"])
-def test_the_clause_never_promises_a_refusal_the_set_does_not_give(level, site) -> None:
+def test_the_clause_never_promises_a_refusal_the_set_does_not_give(level) -> None:
   """The defect: a cure that lands outside the file holding the stale entry is
   written (rc 0), so promising a refusal sends the reader after a block that
-  never comes. At the ``agent`` tier the default entry is stored under the
-  reserved ``default`` persona, so its cure is a ``system set`` — another file."""
-  msg = _behavior_refusal(level) if site == "behavior" else _file_key_refusal(level)
+  never comes."""
+  msg = _file_key_refusal(level)
   assert _PROMISES_REFUSAL not in msg
   assert _PROMISES_NO_REFUSAL in msg
-
-
-def test_the_agent_tier_is_decided_per_arm_and_not_per_level() -> None:
-  """Same level, same entry spelling, opposite answers — so a level table cannot
-  carry it. The persona is *node*, falling back to *subject* (the cure's own rule)."""
-  # entry stored under another persona -> the cure writes THAT persona's file
-  assert behavior_cure_checks_file("agent", node="claude", subject="goose") is False
-  # entry stored under its own persona -> the cure writes the file holding it
-  assert behavior_cure_checks_file("agent", node="claude", subject="claude") is True
-  # the agent file's own root stores no node and falls back to *subject*
-  assert behavior_cure_checks_file("agent", node=None, subject="goose") is True
-  # the reserved default tier is cured by the bare key at the SYSTEM scope
-  assert behavior_cure_checks_file("agent", node="default", subject="goose") is False
-
-
-@pytest.mark.parametrize("level", _LEVELS)
-@pytest.mark.parametrize("node", ["claude", None, "default"])
-def test_the_wording_matches_the_predicate_at_every_level_and_arm(level, node) -> None:
-  """The printed sentence and the decision are the SAME fact — so a spelling stored
-  under one persona at one level cannot pick the other's sentence."""
-  subject = "goose"
-  # `node=None` is the agent file's own ROOT, which stores no node and falls back to
-  # *subject*; the `agent:`/`pref: agent:` shapes all carry one.
-  raw = (
-    {"self": {"auto_approve": True}} if node is None else {"agent": {node: {"auto_approve": True}}}
-  )
-  if level in ("workset", "box"):
-    raw = {"pref": {"agent": {node or "shell": {"auto_approve": True}}}}
-  msg = _behavior_refusal(level, node_entry=raw, subject=subject)
-  promised = _PROMISES_REFUSAL in msg
-  assert promised is behavior_cure_checks_file(level, node=node, subject=subject), (
-    f"{level}/node={node}: the printed sentence must match whether the cure "
-    f"writes the file holding this entry"
-  )
-  assert promised is (_PROMISES_NO_REFUSAL not in msg), "exactly one of the two sentences"
 
 
 def test_the_level_set_is_the_measured_one() -> None:
@@ -163,7 +108,7 @@ def test_the_stranded_parent_is_never_called_a_refusal(level) -> None:
   """An empty root table is ACCEPTED at the workset and box tiers (rc 0) while a
   null and a nested empty table are refused (rc 1) — so no wording here may claim
   the ``set`` refuses it."""
-  msg = _behavior_refusal(level)
+  msg = _file_key_refusal(level)
   assert "refused the same way" not in msg
   step = _DELETE_STEP.search(msg)
   assert step and step.group("parents"), f"no parent named at {level}:\n{msg}"
@@ -171,20 +116,13 @@ def test_the_stranded_parent_is_never_called_a_refusal(level) -> None:
   assert "parses as null" in tail and "entry that is not a key (§0)" in tail
 
 
-@pytest.mark.parametrize(
-  ("parts", "spelled"),
-  [
-    (("agent", "default", "default_agent"), ["`agent: default:`", "`agent:`"]),
-    (
-      ("agent", "claude", "self", "auto_approve"),
-      ["`agent: claude: self:`", "`agent: claude:`", "`agent:`"],
-    ),
-  ],
-)
-def test_every_enclosing_table_up_to_the_top_level_is_named(parts, spelled) -> None:
+def test_every_enclosing_table_up_to_the_top_level_is_named() -> None:
   """Derived from the retired key's OWN path, so it holds at any depth rather than
   from a table of parents measured at one."""
-  assert file_spelled_parents(parts) == spelled
+  assert file_spelled_parents(("agent", "default", "default_agent")) == [
+    "`agent: default:`",
+    "`agent:`",
+  ]
 
 
 def test_a_top_level_leaf_has_no_parent_to_strand() -> None:
@@ -334,88 +272,6 @@ def test_the_system_file_cure_runs_end_to_end(tree, tmp_path) -> None:
   assert "is RETIRED" not in again.stdout + again.stderr, "the refusal survived its cure"
 
 
-def test_the_agent_file_cure_runs_end_to_end(tree) -> None:
-  """The reserved ``default`` persona, stored in the persona's OWN file: the cure is a
-  ``system set``, so it writes another file, succeeds, and promises nothing. Following
-  the printed steps literally must still work — which is the whole bar."""
-  stale = tree.agent_file("goose")
-  stale.write_text(convert_legacy_doc_text("agent:\n  default:\n    auto_approve: true\n"))
-  tree.agent_file("claude").write_text(convert_legacy_doc_text("self:\n  model: opus\n"))
-
-  first = tree.cli("agent", "show", "goose")
-  refusal = first.stdout + first.stderr
-  assert first.returncode != 0, f"the stale tier entry was not refused:\n{refusal}"
-  assert "'auto_approve' is RETIRED" in refusal
-  assert _PROMISES_REFUSAL not in refusal, (
-    "promises a refusal the `system set` below does not give (measured rc 0)"
-  )
-  assert _PROMISES_NO_REFUSAL in refusal
-
-  entry, parents = _perform_printed_delete(stale, refusal)
-  assert entry == ["agent", "default", "auto_approve"]
-  assert parents == [["agent", "default"], ["agent"]]
-
-  printed = tree.printed_cure(refusal)
-  assert printed == "kanibako system set access=full", "the cure the reader will paste"
-  cure = tree.cli(*printed.split()[1:])
-  assert cure.returncode == 0, f"{printed!r} failed:\n{cure.stdout}{cure.stderr}"
-
-  again = tree.cli("agent", "show", "goose")
-  assert again.returncode == 0, f"the door still refuses:\n{again.stdout}{again.stderr}"
-  assert "is RETIRED" not in again.stdout + again.stderr
-
-
-def test_the_agent_file_cure_for_another_persona_runs_end_to_end(tree) -> None:
-  """The other agent arm: a persona's file storing ANOTHER persona's retired entry.
-  The cure writes that other persona's file, so it succeeds and promises nothing —
-  yet the door that printed it is the one that must be re-run afterwards."""
-  stale = tree.agent_file("goose")
-  stale.write_text(convert_legacy_doc_text("agent:\n  claude:\n    auto_approve: true\n"))
-  tree.agent_file("claude").write_text(convert_legacy_doc_text("self:\n  model: opus\n"))
-
-  first = tree.cli("agent", "show", "goose")
-  refusal = first.stdout + first.stderr
-  assert first.returncode != 0, f"the stale tier entry was not refused:\n{refusal}"
-  assert _PROMISES_REFUSAL not in refusal
-
-  entry, parents = _perform_printed_delete(stale, refusal)
-  assert entry == ["agent", "claude", "auto_approve"]
-
-  printed = tree.printed_cure(refusal)
-  assert printed == "kanibako agent set claude access=full"
-  cure = tree.cli(*printed.split()[1:])
-  assert cure.returncode == 0, f"{printed!r} failed:\n{cure.stdout}{cure.stderr}"
-
-  again = tree.cli("agent", "show", "goose")
-  assert again.returncode == 0, f"the door still refuses:\n{again.stdout}{again.stderr}"
-
-
-def test_the_same_file_cure_promises_its_refusal_and_runs_end_to_end(tree) -> None:
-  """The arm whose file the cure DOES write: the refusal promised here is real, and
-  the promise is only worth making because the sequence still completes."""
-  stale = tree.agent_file("claude")
-  stale.write_text(convert_legacy_doc_text("self:\n  auto_approve: true\n"))
-  tree.agent_file("goose").write_text(convert_legacy_doc_text("self:\n  model: opus\n"))
-
-  first = tree.cli("agent", "show", "claude")
-  refusal = first.stdout + first.stderr
-  assert first.returncode != 0, f"the stale tier entry was not refused:\n{refusal}"
-  assert _PROMISES_REFUSAL in refusal, (
-    "`agent set claude` writes the very file holding the entry — measured rc 1"
-  )
-
-  entry, parents = _perform_printed_delete(stale, refusal)
-  assert entry == ["self", "auto_approve"]
-  assert parents == [["self"]]
-
-  printed = tree.printed_cure(refusal)
-  cure = tree.cli(*printed.split()[1:])
-  assert cure.returncode == 0, f"{printed!r} failed:\n{cure.stdout}{cure.stderr}"
-
-  again = tree.cli("agent", "show", "claude")
-  assert again.returncode == 0, f"the door still refuses:\n{again.stdout}{again.stderr}"
-
-
 def test_the_nested_table_arm_runs_end_to_end(tree) -> None:
   """``agent_file`` shares this helper, so its arm takes the same measured sentence.
   Following its printed steps must still work, and the value must be the one printed."""
@@ -535,49 +391,3 @@ def test_the_system_tier_cure_really_refuses_while_the_entry_is_there(tree) -> N
   )
 
 
-def test_the_workset_tier_cure_really_refuses_while_the_entry_is_there(tree) -> None:
-  """``workset`` is in the set for the same reason. ⚑ NO CONTAINER: the ``--effective``
-  preview runs the same ``build_launch_snapshot`` the launch does."""
-  assert tree.cli("workset", "create", "ws1").returncode == 0
-  stale = tree.home / "ws1" / "workset.yaml"
-  stale.write_text(
-    convert_legacy_doc_text("pref:\n  agent:\n    default:\n      auto_approve: true\n")
-  )
-  cure = tree.cli("workset", "set", "ws1", "pref.agent.default.access=full")
-  assert cure.returncode == 1, (
-    "the workset `set` no longer refuses a retired entry in its own file — "
-    "the clause promising a refusal is now false"
-  )
-
-
-def test_the_agent_tier_cure_refuses_only_for_the_persona_holding_the_entry(tree) -> None:
-  """The per-arm measurement. Both halves, because the clause differs by exactly this:
-  another persona's file -> rc 0 and the clause promises nothing; the holder's own
-  file -> rc 1 and the clause promises the refusal."""
-  # stored under ANOTHER persona: the cure writes that persona's file
-  tree.agent_file("claude").write_text(convert_legacy_doc_text("self:\n  model: opus\n"))
-  tree.agent_file("goose").write_text(
-    convert_legacy_doc_text("agent:\n  claude:\n    auto_approve: true\n")
-  )
-  assert tree.cli("agent", "set", "claude", "access=full").returncode == 0, (
-    "this arm now refuses — the clause would be true and the measured arm wrong"
-  )
-  # stored under the persona whose own file the cure writes
-  tree.agent_file("claude").write_text(
-    convert_legacy_doc_text("agent:\n  claude:\n    auto_approve: true\n")
-  )
-  assert tree.cli("agent", "set", "claude", "access=full").returncode == 1, (
-    "this arm no longer refuses — the promise the clause makes is now false"
-  )
-
-
-def test_the_reserved_default_arm_cure_writes_the_system_file_and_succeeds(tree) -> None:
-  """The arm whose clause was false at its own level: the entry sits in the persona's
-  file, the cure is a ``system set``, and the write succeeds with the entry present."""
-  tree.agent_file("goose").write_text(
-    convert_legacy_doc_text("agent:\n  default:\n    auto_approve: true\n")
-  )
-  tree.agent_file("claude").write_text(convert_legacy_doc_text("self:\n  model: opus\n"))
-  assert tree.cli("system", "set", "access=full").returncode == 0, (
-    "this arm now refuses — re-measure before changing the wording"
-  )

@@ -125,8 +125,7 @@ class TestRootViaConstant:
     assert agent_file.read_leaf(slot) is None
 
   def test_root_sections_is_one_segment(self) -> None:
-    # The row ``settings_assemble._BEHAVIOR_TABLE_SHAPES`` consumes it as a
-    # (prefix, depth=0) pair, so a second segment would silently mis-walk.
+    # The file's root is a single segment (``self``), never a path.
     assert len(agent_file.ROOT_SECTIONS) == 1
 
 

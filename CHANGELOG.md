@@ -54,6 +54,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Goose/Codex plugins: 0.7.0. All plugins require `kanibako-cli>=1.9.0.dev0,<2.0`;
   core 1.8.0 lacks their imported helpers. Meta-package Goose/Codex floors are `>=0.7.0`.
 
+### Removed
+
+- The retired `auto_approve` launch refusal is removed. A stored `auto_approve` is
+  now an ordinary undeclared stored key, refused by name with the generic §0
+  closed-keyspace error ("the keyspace is CLOSED … remove it BY HAND"); the launch
+  fails. The one-release migration window is closed; delete the `auto_approve`
+  entry and set `access` to the tier you meant (`true` → `full`, `false` →
+  `restricted`). See [The `auto_approve` launch refusal is removed](MIGRATION.md#the-auto_approve-launch-refusal-is-removed).
+
 ## [1.8.0] - 2026-10-25
 
 This release completes the **settings-keyspace rework** and lands the **canon books**.

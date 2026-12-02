@@ -486,38 +486,6 @@ def test_the_selection_cure_runs_from_outside_the_workset(
   assert doc["pref"]["system"]["agent"] == "claude", doc
 
 
-@pytest.mark.writes_undeclared(
-  "pref.agent.claude.auto_approve",
-  reason="the retired leaf is parsed into the request store before the resolve "
-  "refusal names it; the refusal and its cure are what this test runs.",
-)
-def test_the_resolve_cure_runs_from_outside_the_workset(
-  std, config, tmp_home, credentials_dir, monkeypatch
-):
-  """The resolve seam's retired ``auto_approve`` cure names ``wsx/bar``, and it runs."""
-  from kanibako.settings import settings_launch
-  from kanibako.settings.settings_resolve import SettingsError
-
-  proj, box_path = _member_with_retired(
-    std, config, tmp_home, "pref:\n  agent:\n    claude:\n      auto_approve: true\n"
-  )
-  inputs = settings_launch.resolve_inputs(
-    subject=settings_launch.ResolveSubject.BOX,
-    std=std,
-    proj=proj,
-    agent_name="claude",
-    system_path=std.settings,
-  )
-  with pytest.raises(SettingsError) as refused:
-    settings_launch.build_launch_snapshot(
-      **inputs.as_kwargs(), agent_name="claude", agent_path=None
-    )
-
-  argv, doc = _run_fix_from_outside(str(refused.value), box_path, tmp_home, monkeypatch)
-  assert argv[:4] == ["kanibako", "box", "set", "wsx/bar"], argv
-  assert doc["pref"]["agent"]["claude"]["access"] == "full", doc
-
-
 def test_a_standalone_root_with_a_space_is_quoted_exactly_once(
   std, config, tmp_home, credentials_dir, monkeypatch
 ):

@@ -1219,10 +1219,8 @@ def test_declared_agent_leaves_cover_the_spec_2d_default_tier():
 
 
 def test_retired_auto_approve_is_not_a_key():
-  """R-41 RETIRED the boolean spelling: it is UNDECLARED, so the closed
-  keyspace must REFUSE it by name (spec §0).  A stored one is separately
-  refused at launch with the mapping — see
-  ``settings_assemble.refuse_retired_behavior_keys``."""
+  """``auto_approve`` is UNDECLARED (the R-41 boolean spelling was retired and
+  then removed), so the closed keyspace must REFUSE it by name (spec §0)."""
   assert "auto_approve" not in DECLARED_AGENT_LEAVES
   for key in (
     "agent.claude.auto_approve",

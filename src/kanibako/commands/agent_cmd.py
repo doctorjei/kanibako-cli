@@ -684,7 +684,7 @@ def _run_agent_config(args: argparse.Namespace) -> int:
       print(gate_err, file=sys.stderr)
       return 1
     # ⚑ THE TARGET FILE IS JUDGED BY ITS OWN READER BEFORE ANY WRITE (keyspec §2a): this door
-    # wrote unread, so a stray top-level key or a retired ``auto_approve`` landed at rc 0.
+    # wrote unread, so a stray top-level or undeclared key landed at rc 0.
     # ``agent_record`` is the reader the launch and every read verb use — one file, one verdict.
     # Two arms: ERROR by default; with ``--force``, WARN and write.  ``set`` never removes it.
     # ⚑ NOT routed through ``cascade_agent_path`` / ``_cascade_bad_entries``: threading it makes

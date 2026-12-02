@@ -88,6 +88,19 @@ Recreation records the newly selected target. Reconnects, supervisor restarts, a
 exec leave the label unchanged. Attached configs remain image-shared and additive;
 this change does not remove previously suggested extensions.
 
+## The `auto_approve` launch refusal is removed
+
+The v1.8.0 guide ("Settings keys renamed or retired") said a settings file still carrying the
+retired boolean `auto_approve` refused the launch with a tailored cure that mapped your stored
+boolean to the `access` tier (`true` → `full`, `false` → `restricted`) and printed the
+level-appropriate `set`. That tailored cure was the one-release migration window, and it is now
+closed.
+
+On v1.9.0 a stored `auto_approve` is an ordinary undeclared stored key: the launch refuses it by
+name with the generic §0 closed-keyspace error ("the keyspace is CLOSED … remove it BY HAND"),
+so the box fails to start. Delete the `auto_approve` entry and set `access` to the tier you
+meant (`true` → `full`, `false` → `restricted`).
+
 ---
 
 # Migrating to kanibako v1.8.0

@@ -298,7 +298,7 @@ DECLARED_AGENT_LEAVES: Final[frozenset[str]] = frozenset(
     # D8b retired the agent file's non-key ``name`` field (2026-09-15).
     # ⚑ Not ``meta.agent.<agent>.name``, which is the STORE DIR (RO).
     "label",
-    "access",  # §2d (the permission TIER — SUPERSEDES ``auto_approve``)
+    "access",  # §2d (the permission TIER)
     "allow_helpers",  # §2d
     "continue_mode",  # §2d
     "bootstrap",  # §2d
