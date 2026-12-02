@@ -133,7 +133,7 @@ class TestSystemDoor:
     proc = cli("system", "set", "--force", "system.agent=claude")
     assert proc.returncode == 0, proc.stderr
     assert "Warning:" in proc.stderr and "system.cache = ['x']" in proc.stderr
-    assert "agent: claude" in path.read_text()
+    assert 'agent: "claude"' in path.read_text()
 
   def test_setting_the_bad_key_itself_is_the_repair(self, cli, tmp_path):
     path = _system_file(cli)
@@ -156,7 +156,7 @@ class TestSystemDoor:
     proc = cli("system", "set", "system.agent=claude")
     assert proc.returncode == 0, proc.stderr
     assert "refuse" not in proc.stderr
-    assert "agent: claude" in path.read_text()
+    assert 'agent: "claude"' in path.read_text()
 
 
 class TestWorksetDoor:
@@ -213,7 +213,7 @@ class TestBoxDoor:
     proc = cli("box", "set", "--force", "b1", "box.shell=bash")
     assert proc.returncode == 0, proc.stderr
     assert "Warning:" in proc.stderr and "box.share_images" in proc.stderr
-    assert "shell: bash" in box_file.read_text()
+    assert 'shell: "bash"' in box_file.read_text()
 
   def test_well_typed_values_set_silently(self, cli, box_file):
     box_file.write_text("box:\n  shell: zsh\n  share_images: true\n  env:\n    PORT: 8080\n")
@@ -268,12 +268,12 @@ class TestAgentDoor:
     proc = cli("agent", "set", "--force", "shell", "model=x")
     assert proc.returncode == 0, proc.stderr
     assert "Warning:" in proc.stderr and "agent.shell.env.FOO" in proc.stderr
-    assert "model: x" in agent_file.read_text()
+    assert 'model: "x"' in agent_file.read_text()
 
   def test_setting_the_bad_key_itself_is_the_repair(self, cli, agent_file):
     proc = cli("agent", "set", "shell", "env.FOO=b")
     assert proc.returncode == 0, proc.stderr
-    assert "FOO: b" in agent_file.read_text()
+    assert 'FOO: "b"' in agent_file.read_text()
 
 
 @pytest.mark.parametrize(

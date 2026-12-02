@@ -329,7 +329,7 @@ def test_the_system_file_cure_runs_end_to_end(tree, tmp_path) -> None:
   printed = tree.printed_cure(refusal)
   cure = tree.cli(*printed.split()[1:])
   assert cure.returncode == 0, f"{printed!r} failed:\n{cure.stdout}{cure.stderr}"
-  assert stale.read_text().strip() == "system:\n  agent: goose", stale.read_text()
+  assert stale.read_text().strip() == 'system:\n  agent: "goose"', stale.read_text()
 
   again = tree.cli("agent", "reauth", str(proj))
   assert "is RETIRED" not in again.stdout + again.stderr, "the refusal survived its cure"

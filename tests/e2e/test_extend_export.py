@@ -164,8 +164,8 @@ class TestExtendExportImport:
         timeout=120,
       )
       assert meta.returncode == 0, f"rig.yaml missing in image:\n{meta.stderr}"
-      assert "name: e2e-rig" in meta.stdout, f"unexpected rig.yaml:\n{meta.stdout}"
-      assert "kind: extended" in meta.stdout, f"unexpected rig.yaml:\n{meta.stdout}"
+      assert 'name: "e2e-rig"' in meta.stdout, f"unexpected rig.yaml:\n{meta.stdout}"
+      assert 'kind: "extended"' in meta.stdout, f"unexpected rig.yaml:\n{meta.stdout}"
 
       # 3. EXPORT -> a .rig.tgz containing rig.yaml + image.tar.
       res = run_kanibako(

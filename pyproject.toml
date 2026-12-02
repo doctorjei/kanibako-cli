@@ -7,7 +7,7 @@ name = "kanibako-cli"
 version = "1.8.0"
 description = "Run AI coding agents in rootless containers with per-project isolation"
 requires-python = ">=3.11"
-dependencies = ["argcomplete>=3.0", "PyYAML>=6.0", "packaging>=20.0"]
+dependencies = ["argcomplete>=3.0", "PyYAML>=6.0", "packaging>=20.0", "ymlplus>=0.1.0"]
 
 [project.scripts]
 kanibako = "kanibako.cli:main"
@@ -92,7 +92,7 @@ exclude = ['^salvage/']
 mypy_path = "$MYPY_CONFIG_FILE_DIR/src:$MYPY_CONFIG_FILE_DIR/packages/agent-claude/src:$MYPY_CONFIG_FILE_DIR/packages/agent-goose/src:$MYPY_CONFIG_FILE_DIR/packages/agent-codex/src"
 
 [[tool.mypy.overrides]]
-module = ["yaml"]
+module = ["yaml", "yamlplus"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

@@ -92,7 +92,7 @@ def test_force_warns_and_writes(cli):
   assert proc.returncode == 0, proc.stderr
   assert "Warning:" in proc.stderr and "system.env.V0 = {system.env.V1}" in proc.stderr
   text = path.read_text()
-  assert "agent: claude" in text and "{system.env.V0}" in text  # set never removes it
+  assert 'agent: "claude"' in text and "{system.env.V0}" in text  # set never removes it
 
 
 def test_get_warns_and_reads_on(cli):

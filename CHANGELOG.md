@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Config files are written in YamlPlus text now.** Every write route emits YamlPlus profile
+  output instead of PyYAML's default: a null spells `None`, booleans spell `True`/`False`, and
+  string values are double-quoted. Reads are unchanged (the loader already read `None` as null and
+  quoted strings as strings), so existing files load as before and only what is written back
+  differs. A `date` or `bytes` value is written as its string form, since YamlPlus refuses the one
+  and re-encodes the other.
+
 ## [1.8.0] - 2026-10-25
 
 This release completes the **settings-keyspace rework** and lands the **canon books**.

@@ -335,7 +335,7 @@ class TestRoundTrip:
     assert "state:" not in content
     assert content.count("self:") == 1
     assert "run_args:" in content
-    assert "model: sonnet" in content
+    assert 'model: "sonnet"' in content
 
     loaded = agent_record(path, node="claude", purpose=ReadPurpose.RESOLVE)
     assert loaded.state == {"model": "sonnet"}

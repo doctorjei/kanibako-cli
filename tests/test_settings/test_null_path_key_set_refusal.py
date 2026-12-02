@@ -352,7 +352,7 @@ class TestWhatStaysLenient:
     assert not message.startswith("Error:"), message
     assert f"Set {key}=null" in message, message
     destination = files["system"] if scope is ConfigLevel.system else files[scope.value]
-    assert destination.exists() and "null" in destination.read_text()
+    assert destination.exists() and "None" in destination.read_text()
 
   @pytest.mark.parametrize(
     "key,value",

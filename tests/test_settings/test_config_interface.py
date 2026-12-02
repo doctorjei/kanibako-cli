@@ -7469,7 +7469,7 @@ class TestNullSpelling:
       command_scope=ConfigLevel.box,
     )
     assert msg == "Set pref.agent.claude.common=null"
-    doc = yaml.safe_load(f.read_text())
+    doc = load_doc(f)
     assert doc["pref"]["agent"]["claude"]["common"] is None
 
   # ⚑ ``None`` IS NOT A SPELLING OF THE SURFACE. Four of the nine confirmation sites

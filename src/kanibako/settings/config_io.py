@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import errno
 import re
+from datetime import date
 from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any, Callable
@@ -374,14 +375,49 @@ _SafeDumper.add_multi_representer(str, yaml.SafeDumper.represent_str)
 _read_none_as_null(_SafeDumper)
 
 
+def _plain_containers(value: Any, memo: dict[int, Any] | None = None) -> Any:
+  if not isinstance(value, (dict, list, tuple)):
+    return value
+  if memo is None:
+    memo = {}
+  if id(value) in memo:
+    return memo[id(value)]
+  plain: Any = {} if isinstance(value, dict) else []
+  memo[id(value)] = plain
+  if isinstance(value, dict):
+    plain.update((key, _plain_containers(child, memo)) for key, child in value.items())
+  else:
+    plain.extend(_plain_containers(child, memo) for child in value)
+  return plain
+
+
+def _owned_output_data(data: Any) -> Any:
+  document = _plain_containers(data)
+  if isinstance(document, (date, bytes)):
+    return str(document)
+  if not isinstance(document, (dict, list)):
+    return document
+  pending = [document]
+  visited: set[int] = set()
+  while pending:
+    table = pending.pop()
+    if id(table) in visited:
+      continue
+    visited.add(id(table))
+    for key, value in table.items() if isinstance(table, dict) else enumerate(table):
+      if isinstance(value, (dict, list)):
+        pending.append(value)
+      elif isinstance(value, (date, bytes)):
+        # Legacy YAML objects reach string-valued consumers as this text.
+        table[key] = str(value)
+  return document
+
+
 def _dump_text(data: dict) -> str:
-  return yaml.dump(
-    data,
-    Dumper=_SafeDumper,
-    sort_keys=False,
-    default_flow_style=False,
-    allow_unicode=True,
-  )
+  # Lazy import: a box that only READS a document must not require ymlplus.
+  from yamlplus import dumps
+
+  return dumps(_owned_output_data(data))
 
 
 def dump_doc(path: Path, data: dict, *, header: str = "") -> None:

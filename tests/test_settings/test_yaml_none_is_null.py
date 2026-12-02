@@ -32,8 +32,26 @@ class TestTheLoaders:
 def test_the_dumper_round_trips_the_string_none():
   doc = {"s": "None", "n": None}
   text = _dump_text(doc)
-  assert "s: 'None'" in text
+  assert 's: "None"' in text
   assert parse_doc_text(text) == doc
+
+
+def test_yamlplus_writer_emits_profile_yaml_and_round_trips():
+  yamlplus = pytest.importorskip("yamlplus")
+  doc = {"s": "None", "t": True, "f": False, "list": [1, 2.5, "x"], "nested": {"k": "v"}}
+  text = _dump_text(doc)
+  assert yamlplus.is_yamlplus(text)
+  assert yamlplus.loads(text) == doc
+
+
+def test_yamlplus_writer_converts_date_and_bytes_without_raising():
+  pytest.importorskip("yamlplus")
+  from datetime import date
+
+  blob = b"\x00\xff"
+  doc = {"day": date(2026, 11, 2), "blob": blob}
+  text = _dump_text(doc)
+  assert parse_doc_text(text) == {"day": "2026-11-02", "blob": str(blob)}
 
 
 def test_a_bare_none_at_a_bool_box_scalar_is_refused_like_null(tmp_path):
